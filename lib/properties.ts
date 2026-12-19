@@ -255,7 +255,13 @@ const SYN: Record<string, string> = {
 };
 const NOISE = new Set("bedroom bedrooms bed beds bd quarto quartos br property properties imovel imoveis cheap barato view vista".split(" "));
 
-export async function searchListings(f: SearchFilters & { near?: { lat: number; lng: number; country?: string } | null }, limit = 40): Promise<PropertyWithAgency[]> {
+export async function searchListings(
+  f: SearchFilters & {
+    near?: { lat: number; lng: number; country?: string } | null;
+    place?: { near: { lat: number; lng: number } | null; city: string; country: string | null; unknown: boolean } | null;
+  },
+  limit = 40,
+): Promise<PropertyWithAgency[]> {
   const ids = await redis().zrange<string[]>(ALL, 0, 1999, { rev: true });
   const all = await loadMany(ids);
 
@@ -265,6 +271,25 @@ export async function searchListings(f: SearchFilters & { near?: { lat: number; 
     (!f.country || norm(p.country) === norm(f.country)) &&
     (!f.maxPriceUsd || usdPrice(p) <= f.maxPriceUsd) &&
     (!f.minBedrooms || (p.bedrooms ?? 0) >= f.minBedrooms);
+
+  // A place was typed: results come from where it is on the map, not from matching words
+  // (so "Madri", "Madrid" and "Madrid, Spain" all give Madrid, and nothing from other cities).
+  if (f.place) {
+    const pl = f.place;
+    if (pl.unknown) return [];
+    const pool = all.filter(passes);
+    const sameCountry = (p: Property) => !pl.country || norm(p.country) === norm(pl.country);
+    if (pl.near && pl.city) {
+      const near = pl.near;
+      const d = (p: Property) => distanceKm(near, p);
+      const byDist = pool.filter(sameCountry).sort((a, b) => d(a) - d(b));
+      const exactHere = byDist.filter((p) => d(p) <= 30 || norm(p.city) === norm(pl.city!));
+      const around = byDist.filter((p) => !exactHere.includes(p) && d(p) <= 80).slice(0, 12);
+      return [...(await withAgencies(exactHere.slice(0, limit))), ...(await withAgencies(around)).map((p) => ({ ...p, similar: true }))];
+    }
+    if (pl.country && !pl.city) return withAgencies(pool.filter(sameCountry).slice(0, limit));
+    return [];
+  }
 
   const tokens = norm(f.query)
     .split(/[^a-z0-9]+/)

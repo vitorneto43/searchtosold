@@ -4,6 +4,7 @@ import { redis } from "@/lib/redis";
 import { getUser, isAdminEmail, reserveSearch, toPublic } from "@/lib/users";
 import { placeWords, searchListings, USD_RATES } from "@/lib/properties";
 import { geocodeCached, type Place } from "@/lib/geocode";
+import { fold, readPlace } from "@/lib/places";
 import { after } from "next/server";
 import { discoverAround } from "@/lib/discover";
 import { crawlDue } from "@/lib/crawler";
@@ -41,9 +42,20 @@ export async function POST(req: Request) {
     minBedrooms: Number(body.minBedrooms) > 0 ? Number(body.minBedrooms) : undefined,
     near: null as Place | null,
   };
-  // Where the person is looking, so the most similar listings are the closest ones.
-  const place = placeWords(query);
-  if (place) filters.near = await geocodeCached(place).catch(() => null);
+  // Where the person is looking: typos and Portuguese names fixed ("Madri, Span" -> Madrid, Spain), then found on the map.
+  const typed = readPlace(query.split(/[,;]/).map(placeWords).filter(Boolean).join(", "));
+  let place: { near: Place | null; city: string; country: string | null; unknown: boolean } | null = null;
+  if (typed.city || typed.country) {
+    let near = typed.city ? await geocodeCached(typed.text).catch(() => null) : null;
+    // The map found a place with that name in another country: not what was asked.
+    if (near && typed.country && fold(near.country) !== fold(typed.country)) near = null;
+    place = { near, city: typed.city, country: typed.country, unknown: !!typed.city && !near };
+    filters.near = near;
+  }
+  Object.assign(filters, { place });
+
+  // A place the map does not know: say so, and do not count the search.
+  if (place?.unknown) return Response.json({ results: [], collecting: false, unknownPlace: true, place: null, user: await toPublic(user) });
 
   // Agencies search for free; investors get the free searches, then Pro.
   // Repeating the same search within 15 minutes (e.g. to see newly collected listings) is free.
@@ -63,7 +75,7 @@ export async function POST(req: Request) {
       const fresh = await getUser(user.id);
       const collecting = collectAround(filters.near, results.filter((r) => !r.similar).length);
       await redis().set(repeatKey, 1, { ex: 900 });
-      return Response.json({ results, collecting, user: fresh ? await toPublic(fresh) : null });
+      return Response.json({ results, collecting, unknownPlace: !!place?.unknown, place: place?.near ? [place.city, place.country].filter(Boolean).join(", ") : null, user: fresh ? await toPublic(fresh) : null });
     } catch (err) {
       await reservation.refund();
       console.error("search failed", err);
@@ -72,5 +84,5 @@ export async function POST(req: Request) {
   }
   const results = await searchListings(filters);
   const collecting = collectAround(filters.near, results.filter((r) => !r.similar).length);
-  return Response.json({ results, collecting, user: await toPublic(user) });
+  return Response.json({ results, collecting, unknownPlace: !!place?.unknown, place: place?.near ? [place.city, place.country].filter(Boolean).join(", ") : null, user: await toPublic(user) });
 }

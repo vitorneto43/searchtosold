@@ -34,6 +34,7 @@ export default function Home() {
   const [error, setError] = useState("");
   const [needsUpgrade, setNeedsUpgrade] = useState(false);
   const [collecting, setCollecting] = useState(false);
+  const [placeInfo, setPlaceInfo] = useState<{ unknown: boolean; name: string | null }>({ unknown: false, name: null });
   const refreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [notice, setNotice] = useState("");
 
@@ -82,6 +83,7 @@ export default function Home() {
       if (!res.ok) throw new Error(data.error);
       setResults(data.results);
       setSearched(true);
+      setPlaceInfo({ unknown: !!data.unknownPlace, name: data.place ?? null });
       // The robot is collecting more listings around this place: show them a minute later (same search is free).
       if (refreshTimer.current) clearTimeout(refreshTimer.current);
       setCollecting(!!data.collecting && !quiet);
@@ -189,7 +191,11 @@ export default function Home() {
 
           {searched && !loading && (
             <p className="muted small">
-              {exact.length ? `${exact.length} propert${exact.length === 1 ? "y" : "ies"} found` : "No exact matches for this search."}
+              {placeInfo.unknown
+                ? "We could not find this place on the map. Check the spelling (e.g. \"Madrid, Spain\")."
+                : exact.length
+                  ? `${exact.length} propert${exact.length === 1 ? "y" : "ies"} found${placeInfo.name ? ` in ${placeInfo.name}` : ""}`
+                  : `No properties${placeInfo.name ? ` in ${placeInfo.name}` : ""} for this search yet.`}
             </p>
           )}
 
