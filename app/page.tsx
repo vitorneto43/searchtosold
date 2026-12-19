@@ -187,7 +187,7 @@ export default function Home() {
 
           {collecting && !loading && (
             <p className="notice collecting">
-              🤖 We are collecting more properties from agencies in this area right now. New results show up here in about a minute.
+              🤖 Our robot is collecting properties in this area right now. New ones show up here by themselves in about a minute.
             </p>
           )}
 
