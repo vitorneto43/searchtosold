@@ -1,42 +1,32 @@
 # Search to Sold
 
-AI that finds properties for sale anywhere in the world and connects investors with the real-estate agencies selling them.
+Properties for sale all over the world, listed by real-estate agencies, shown with photos, price and location on a rotating 3D globe.
 
-- Login (e-mail and password)
-- Rotating 3D globe that marks where the properties found are
-- AI search (Claude with web search) across real-estate agencies worldwide
-- Agency contacts: e-mail ready to send, phone, website and listing link
-- 3 free searches, then **Pro at US$ 5/month** (Stripe subscription)
+- **Agencies** sign up for free, upload their properties (photos, price, address) and get a public agency page.
+- **Investors** search by city, country, type, max price and bedrooms. Results appear on the globe, with similar properties when there are few exact matches.
+- 3 free searches per investor, then **Pro at US$ 5/month** (Stripe).
+- No paid AI: search runs on the site's own database; locations come from OpenStreetMap (free).
 
-Built by [Veiga Softwares](https://www.veigasoftwares.com.br).
+Stack: Next.js 15, Upstash Redis, Vercel Blob, Stripe, react-globe.gl.
 
-## Como colocar na Vercel
+## Como publicar na Vercel (passo a passo)
 
-1. **Novo projeto:** em vercel.com, clique em *Add New → Project* e importe o repositório `vitorneto43/searchtosold`. A Vercel detecta Next.js sozinha.
-2. **Banco de dados:** no projeto, vá em *Storage → Create Database → Upstash for Redis* (plano grátis) e conecte ao projeto. As variáveis `KV_REST_API_URL` e `KV_REST_API_TOKEN` são criadas automaticamente.
-3. **Variáveis de ambiente** (*Settings → Environment Variables*):
-   | Nome | Onde conseguir |
+1. **Vercel → Add New → Project** → importe o repositório `vitorneto43/searchtosold` → Deploy.
+2. No projeto: **Storage → Create → Upstash for Redis** → conecte ao projeto (as variáveis `KV_REST_API_*` entram sozinhas).
+3. **Storage → Create → Blob** → conecte ao projeto (a variável `BLOB_READ_WRITE_TOKEN` entra sozinha). É onde ficam as fotos dos imóveis.
+4. **Settings → Environment Variables**, adicione:
+
+   | Variável | Onde pegar |
    |---|---|
-   | `ANTHROPIC_API_KEY` | console.anthropic.com → API Keys |
-   | `AUTH_SECRET` | qualquer texto longo e aleatório (32+ caracteres) |
-   | `STRIPE_SECRET_KEY` | Stripe da conta Search to Sold → Developers → API keys (`sk_live_...`) |
-   | `STRIPE_WEBHOOK_SECRET` | passo 5 abaixo (`whsec_...`) |
-   Opcionais: `FREE_SEARCHES` (padrão 3), `PRO_PRICE_USD_CENTS` (padrão 500 = US$ 5), `PRO_MONTHLY_SEARCHES` (padrão 100).
-4. **Domínio:** em *Settings → Domains*, adicione `searchtosold.net` e `www.searchtosold.net` (depois de apagar o projeto antigo, que hoje usa esses domínios).
-5. **Webhook do Stripe:** no Stripe, *Developers → Webhooks → Add endpoint*:
+   | `AUTH_SECRET` | Qualquer texto longo e aleatório (ex.: `openssl rand -base64 32`) |
+   | `STRIPE_SECRET_KEY` | Stripe (conta Search to Sold) → Developers → API keys → Secret key (`sk_live_...`) |
+   | `STRIPE_WEBHOOK_SECRET` | Stripe → Developers → Webhooks → endpoint abaixo → Signing secret (`whsec_...`) |
+
+5. **Stripe → Developers → Webhooks → Add endpoint**
    - URL: `https://www.searchtosold.net/api/stripe/webhook`
    - Eventos: `checkout.session.completed`, `customer.subscription.updated`, `customer.subscription.deleted`
-   - Copie o *Signing secret* (`whsec_...`) para `STRIPE_WEBHOOK_SECRET` e faça *Redeploy*.
-6. **Portal do cliente (para cancelar ou trocar cartão):** no Stripe, *Settings → Billing → Customer portal*, clique em *Activate*.
+6. **Stripe → Settings → Billing → Customer portal** → ativar (para o cliente cancelar/gerenciar a assinatura).
+7. **Domínio:** no projeto antigo, remova `searchtosold.net` e `www.searchtosold.net` (Settings → Domains); no projeto novo, adicione os dois. Depois apague o projeto antigo.
+8. Redeploy depois de criar as variáveis.
 
-## Rodar no computador
-
-```bash
-npm install
-cp .env.example .env.local   # preencha as chaves
-npm run dev
-```
-
-## Custos
-
-Cada busca usa o modelo Claude Opus 5.5 com pesquisa na web. O plano Pro tem um limite mensal (`PRO_MONTHLY_SEARCHES`) para o custo das buscas não passar do valor da assinatura. Acompanhe o gasto em console.anthropic.com.
+O preço (US$ 5/mês) é criado direto no checkout; não precisa criar produto no Stripe.

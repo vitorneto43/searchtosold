@@ -19,8 +19,8 @@
   },
   "homepage": "https://github.com/vitorneto43/searchtosold#readme",
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.23.0",
     "@upstash/redis": "^1.41.1",
+    "@vercel/blob": "^3.0.0",
     "bcryptjs": "^3.0.3",
     "jose": "^6.3.1",
     "next": "^15.5.31",

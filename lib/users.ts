@@ -3,12 +3,26 @@ import { redis } from "./redis";
 import { FREE_SEARCHES, PRO_MONTHLY_SEARCHES } from "./config";
 
 export type Plan = "free" | "pro";
+export type Role = "investor" | "agency";
+
+export interface Agency {
+  id: string;
+  name: string;
+  city: string;
+  country: string;
+  website: string;
+}
 
 export interface User {
   id: string;
   email: string;
   name: string;
   passwordHash: string;
+  role: Role;
+  agencyName: string;
+  agencyCity: string;
+  agencyCountry: string;
+  agencyWebsite: string;
   plan: Plan;
   searchesUsed: number;
   stripeCustomerId?: string;
@@ -20,6 +34,8 @@ export interface PublicUser {
   id: string;
   email: string;
   name: string;
+  role: Role;
+  agency: Agency | null;
   plan: Plan;
   freeSearchesLeft: number;
   proSearchesLeftThisMonth: number | null;
@@ -37,6 +53,11 @@ function fromHash(h: Record<string, unknown> | null): User | null {
     email: String(h.email),
     name: String(h.name ?? ""),
     passwordHash: String(h.passwordHash),
+    role: h.role === "agency" ? "agency" : "investor",
+    agencyName: String(h.agencyName ?? ""),
+    agencyCity: String(h.agencyCity ?? ""),
+    agencyCountry: String(h.agencyCountry ?? ""),
+    agencyWebsite: String(h.agencyWebsite ?? ""),
     plan: h.plan === "pro" ? "pro" : "free",
     searchesUsed: Number(h.searchesUsed ?? 0),
     stripeCustomerId: h.stripeCustomerId ? String(h.stripeCustomerId) : undefined,
@@ -55,15 +76,22 @@ export async function getUserByEmail(email: string): Promise<User | null> {
 }
 
 /** Returns null when the e-mail is already registered. */
-export async function createUser(email: string, name: string, passwordHash: string): Promise<User | null> {
+export type NewUser = Pick<User, "email" | "name" | "passwordHash" | "role" | "agencyName" | "agencyCity" | "agencyCountry" | "agencyWebsite">;
+
+export function agencyOf(user: User): Agency | null {
+  if (user.role !== "agency") return null;
+  return { id: user.id, name: user.agencyName, city: user.agencyCity, country: user.agencyCountry, website: user.agencyWebsite };
+}
+
+export async function createUser(data: NewUser): Promise<User | null> {
+  const { email } = data;
   const id = randomUUID();
   const claimed = await redis().set(emailKey(email), id, { nx: true });
   if (!claimed) return null;
   const user: User = {
+    ...data,
     id,
     email: email.toLowerCase(),
-    name,
-    passwordHash,
     plan: "free",
     searchesUsed: 0,
     createdAt: new Date().toISOString(),
@@ -92,6 +120,8 @@ export async function toPublic(user: User): Promise<PublicUser> {
     id: user.id,
     email: user.email,
     name: user.name,
+    role: user.role,
+    agency: agencyOf(user),
     plan: user.plan,
     freeSearchesLeft: Math.max(0, FREE_SEARCHES - user.searchesUsed),
     proSearchesLeftThisMonth: user.plan === "pro" ? Math.max(0, PRO_MONTHLY_SEARCHES - usedThisMonth) : null,

@@ -6,16 +6,18 @@ import type { PublicUser } from "./types";
 export default function AuthModal({
   onClose,
   onDone,
+  initialRole = "investor",
 }: {
   onClose: () => void;
   onDone: (user: PublicUser) => void;
+  initialRole?: "investor" | "agency";
 }) {
   const [mode, setMode] = useState<"signup" | "login">("signup");
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
+  const [role, setRole] = useState<"investor" | "agency">(initialRole);
+  const [f, setF] = useState({ name: "", email: "", password: "", agencyName: "", agencyCity: "", agencyCountry: "", agencyWebsite: "" });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -25,7 +27,7 @@ export default function AuthModal({
       const res = await fetch(`/api/auth/${mode}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, email, password }),
+        body: JSON.stringify({ ...f, role }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Something went wrong.");
@@ -42,20 +44,42 @@ export default function AuthModal({
       <form className="modal" onClick={(e) => e.stopPropagation()} onSubmit={submit}>
         <button type="button" className="modal-x" onClick={onClose} aria-label="Close">×</button>
         <h2>{mode === "signup" ? "Create your free account" : "Welcome back"}</h2>
-        <p className="muted">
-          {mode === "signup" ? "Your first 3 AI searches are free. No card needed." : "Log in to keep searching."}
-        </p>
         {mode === "signup" && (
-          <input placeholder="Your name" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" />
+          <div className="tabs">
+            <button type="button" className={role === "investor" ? "on" : ""} onClick={() => setRole("investor")}>
+              I&apos;m an investor
+            </button>
+            <button type="button" className={role === "agency" ? "on" : ""} onClick={() => setRole("agency")}>
+              I&apos;m a real-estate agency
+            </button>
+          </div>
         )}
-        <input type="email" placeholder="E-mail" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
+        <p className="muted small">
+          {mode === "login"
+            ? "Log in to continue."
+            : role === "investor"
+              ? "Your first 3 searches are free. No card needed."
+              : "List your properties for free and reach investors worldwide."}
+        </p>
+        {mode === "signup" && <input placeholder="Your name" value={f.name} onChange={set("name")} autoComplete="name" />}
+        {mode === "signup" && role === "agency" && (
+          <>
+            <input placeholder="Agency name*" required value={f.agencyName} onChange={set("agencyName")} />
+            <div className="row2">
+              <input placeholder="City*" required value={f.agencyCity} onChange={set("agencyCity")} />
+              <input placeholder="Country*" required value={f.agencyCountry} onChange={set("agencyCountry")} />
+            </div>
+            <input placeholder="Website (https://...)" value={f.agencyWebsite} onChange={set("agencyWebsite")} />
+          </>
+        )}
+        <input type="email" placeholder="E-mail" required value={f.email} onChange={set("email")} autoComplete="email" />
         <input
           type="password"
           placeholder="Password (8+ characters)"
           required
           minLength={8}
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
+          value={f.password}
+          onChange={set("password")}
           autoComplete={mode === "signup" ? "new-password" : "current-password"}
         />
         {error && <p className="error">{error}</p>}

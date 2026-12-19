@@ -2,12 +2,12 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Search to Sold • AI that finds properties for sale worldwide",
+  title: "Search to Sold • Properties for sale all over the world",
   description:
-    "Search to Sold uses AI to find properties for sale anywhere in the world and connects investors with the real-estate agencies selling them. 3 free searches.",
+    "Search to Sold shows properties for sale all over the world, listed by real-estate agencies, with photos, price and location on a 3D globe. 3 free searches for investors.",
   openGraph: {
     title: "Search to Sold",
-    description: "AI that finds properties for sale worldwide and connects investors with real-estate agencies.",
+    description: "Properties for sale all over the world, listed by real-estate agencies, on a 3D globe.",
     type: "website",
   },
 };

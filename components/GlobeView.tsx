@@ -2,7 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import Globe, { type GlobeMethods } from "react-globe.gl";
-import type { Listing } from "./types";
+import type { PropertyWithAgency } from "./types";
+import { formatPrice } from "@/lib/property-constants";
+
+type Listing = PropertyWithAgency;
 
 const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
@@ -41,7 +44,7 @@ export default function GlobeView({
     controls.enableZoom = true;
     if (listings.length) {
       const l = listings[0];
-      g.pointOfView({ lat: l.latitude, lng: l.longitude, altitude: 1.6 }, 1800);
+      g.pointOfView({ lat: l.lat, lng: l.lng, altitude: 1.6 }, 1800);
     } else {
       g.pointOfView({ lat: 15, lng: -20, altitude: 2.4 }, 1200);
     }
@@ -52,7 +55,7 @@ export default function GlobeView({
     if (!g || selected === null || !listings[selected]) return;
     const l = listings[selected];
     g.controls().autoRotate = false;
-    g.pointOfView({ lat: l.latitude, lng: l.longitude, altitude: 0.9 }, 1200);
+    g.pointOfView({ lat: l.lat, lng: l.lng, altitude: 0.9 }, 1200);
   }, [selected, listings, ready]);
 
   const points = listings.map((l, i) => ({ ...l, i }));
@@ -72,19 +75,20 @@ export default function GlobeView({
         atmosphereColor="#38bdf8"
         atmosphereAltitude={0.18}
         pointsData={points}
-        pointLat="latitude"
-        pointLng="longitude"
+        pointLat="lat"
+        pointLng="lng"
         pointAltitude={(p) => ((p as { i: number }).i === selected ? 0.18 : 0.08)}
         pointRadius={0.45}
         pointColor={(p) => ((p as { i: number }).i === selected ? "#facc15" : "#22d3ee")}
         pointLabel={(p) => {
           const l = p as Listing;
-          return `<div class="globe-tip"><b>${esc(l.title)}</b><br/>${esc(l.city)}, ${esc(l.country)}<br/>${esc(l.price)}</div>`;
+          const img = l.images[0] ? `<img src="${esc(l.images[0])}" alt="" />` : "";
+          return `<div class="globe-tip">${img}<b>${esc(l.title)}</b><br/>${esc(l.city)}, ${esc(l.country)}<br/>${esc(formatPrice(l.price, l.currency))}</div>`;
         }}
         onPointClick={(p) => onSelect((p as { i: number }).i)}
         ringsData={rings}
-        ringLat="latitude"
-        ringLng="longitude"
+        ringLat="lat"
+        ringLng="lng"
         ringColor={() => "#facc15"}
         ringMaxRadius={4}
         ringPropagationSpeed={2}

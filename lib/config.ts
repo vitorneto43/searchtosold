@@ -5,4 +5,4 @@ function intEnv(name: string, fallback: number): number {
 
 export const FREE_SEARCHES = intEnv("FREE_SEARCHES", 3);
 export const PRO_PRICE_USD_CENTS = intEnv("PRO_PRICE_USD_CENTS", 500);
-export const PRO_MONTHLY_SEARCHES = intEnv("PRO_MONTHLY_SEARCHES", 100);
+export const PRO_MONTHLY_SEARCHES = intEnv("PRO_MONTHLY_SEARCHES", 1000);

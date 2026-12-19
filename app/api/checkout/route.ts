@@ -6,6 +6,7 @@ import { PRO_MONTHLY_SEARCHES, PRO_PRICE_USD_CENTS } from "@/lib/config";
 export async function POST(req: Request) {
   const user = await currentUser();
   if (!user) return Response.json({ error: "Log in first." }, { status: 401 });
+  if (user.role === "agency") return Response.json({ error: "Agencies do not need a plan." }, { status: 400 });
   if (user.plan === "pro") return Response.json({ error: "You are already on Pro." }, { status: 400 });
 
   const origin = appOrigin(req);
@@ -23,7 +24,7 @@ export async function POST(req: Request) {
             recurring: { interval: "month" },
             product_data: {
               name: "Search to Sold Pro",
-              description: `Up to ${PRO_MONTHLY_SEARCHES} AI property searches per month, worldwide.`,
+              description: `Up to ${PRO_MONTHLY_SEARCHES} property searches per month, worldwide.`,
             },
           },
         },
