@@ -4,7 +4,8 @@ import { discoverAround } from "@/lib/discover";
 import { geocodeCached } from "@/lib/geocode";
 import { redis } from "@/lib/redis";
 import { SEED_CITIES } from "@/lib/seed-cities";
-import { listSources, saveSource } from "@/lib/sources";
+import { hostOf, listSources, saveSource, sourceIdForHost } from "@/lib/sources";
+import { SEED_SITES } from "@/lib/seed-sites";
 import { purgeRentals } from "@/lib/properties";
 
 /**
@@ -39,6 +40,11 @@ async function work(self: URL, run: number) {
   let chain = false;
   try {
     if (run === 1) await purgeRentals().catch(() => 0); // once a day
+    // Starting list of agency sites (where the map has none).
+    for (const site of SEED_SITES) {
+      if (await sourceIdForHost(hostOf(site.startUrl))) continue;
+      await saveSource({ ...site, include: "", maxPages: 150, enabled: true, auto: true, lastRunAt: "", phone: "", whatsapp: "", email: "" });
+    }
     // The robot learned to read prices written on the page: give the sites it had given up on another chance (once).
     if (await r.set("migrate:visible-text", Date.now(), { nx: true })) {
       for (const s of await listSources()) {
