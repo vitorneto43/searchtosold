@@ -5,6 +5,9 @@ import { getUser, type User } from "./users";
 const COOKIE = "sts_session";
 const MAX_AGE = 60 * 60 * 24 * 30;
 
+/** True when AUTH_SECRET is set, so logins can be created. */
+export const authConfigured = () => (process.env.AUTH_SECRET ?? "").length >= 16;
+
 function secret(): Uint8Array {
   const s = process.env.AUTH_SECRET;
   if (!s || s.length < 16) throw new Error("AUTH_SECRET is not set (use a long random string).");

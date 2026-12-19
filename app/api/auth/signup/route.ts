@@ -1,8 +1,21 @@
 import bcrypt from "bcryptjs";
 import { createUser, toPublic } from "@/lib/users";
-import { startSession } from "@/lib/session";
+import { authConfigured, startSession } from "@/lib/session";
 
 export async function POST(req: Request) {
+  if (!authConfigured()) {
+    console.error("AUTH_SECRET is missing or shorter than 16 characters");
+    return Response.json({ error: "Sign-up is not available yet (server setting missing: AUTH_SECRET)." }, { status: 503 });
+  }
+  try {
+    return await signup(req);
+  } catch (err) {
+    console.error("signup failed", err);
+    return Response.json({ error: "Could not create the account. Please try again in a moment." }, { status: 500 });
+  }
+}
+
+async function signup(req: Request) {
   const body = await req.json().catch(() => ({}));
   const s = (k: string, max = 120) => String(body[k] ?? "").trim().slice(0, max);
   const email = s("email").toLowerCase();

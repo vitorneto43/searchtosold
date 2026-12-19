@@ -29,7 +29,7 @@ export default function AuthModal({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...f, role }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({ error: `The server had a problem (error ${res.status}). Please try again in a moment.` }));
       if (!res.ok) throw new Error(data.error ?? "Something went wrong.");
       onDone(data.user);
     } catch (err) {
