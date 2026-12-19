@@ -51,8 +51,7 @@ export interface FoundAgency {
 
 export async function agenciesNear(place: Place, radius = RADIUS_M): Promise<FoundAgency[]> {
   const around = `(around:${radius},${place.lat},${place.lng})`;
-  // Agencies mapped as such, plus any business whose name says real estate (imobiliária, inmobiliaria, realty...).
-  const q = `[out:json][timeout:20];(nwr["office"="estate_agent"]${around};nwr["shop"="estate_agent"]${around};nwr["office"="real_estate_agent"]${around};nwr["name"~"imobili|im[oó]veis|inmobili|realty|real estate|immobili|realtor",i]["website"]${around};nwr["name"~"imobili|im[oó]veis|inmobili|realty|real estate|immobili|realtor",i]["contact:website"]${around};);out tags 500;`;
+  const q = `[out:json][timeout:20];(nwr["office"="estate_agent"]${around};nwr["shop"="estate_agent"]${around};nwr["office"="real_estate_agent"]${around};nwr["office"="real_estate"]${around};);out tags 500;`;
   let data: { elements?: { tags?: Record<string, string> }[] } | null = null;
   let lastErr: unknown = null;
   const errors: string[] = [];
