@@ -1,7 +1,7 @@
 import { redis } from "@/lib/redis";
 import { listSources } from "@/lib/sources";
 import { type Property } from "@/lib/properties";
-import { geocodeCached } from "@/lib/geocode";
+import { geocodeCached, OSM_HEADERS } from "@/lib/geocode";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -40,6 +40,23 @@ export async function GET(req: Request) {
         .map((s) => ({ site: s.startUrl, enabled: s.enabled, lastRunAt: s.lastRunAt, lastStatus: s.lastStatus, listings: s.listings })),
     };
   }
+  let osm: unknown = undefined;
+  if (near && new URL(req.url).searchParams.get("osm")) {
+    const place = await geocodeCached(near).catch(() => null);
+    if (place) {
+      const a = `(around:30000,${place.lat},${place.lng})`;
+      const q = `[out:json][timeout:25];(nwr["office"="estate_agent"]${a};nwr["shop"="estate_agent"]${a};nwr["name"~"imobili|im[oó]veis|inmobiliaria|realty|real estate|immobili",i]${a};);out tags 500;`;
+      try {
+        const res = await fetch(process.env.OVERPASS_URL || "https://overpass-api.de/api/interpreter", {
+          method: "POST", headers: { ...OSM_HEADERS, "Content-Type": "application/x-www-form-urlencoded" },
+          body: "data=" + encodeURIComponent(q), signal: AbortSignal.timeout(28_000),
+        });
+        const d = (await res.json()) as { elements?: { tags?: Record<string, string> }[] };
+        const els = d.elements ?? [];
+        osm = { status: res.status, total: els.length, withWebsite: els.filter((e) => e.tags?.website || e.tags?.["contact:website"]).map((e) => e.tags?.website || e.tags?.["contact:website"]) };
+      } catch (e) { osm = { error: String(e) }; }
+    }
+  }
   const top = Object.entries(byCity).sort((a, b) => b[1] - a[1]).slice(0, 40);
   return Response.json({
     listings: ids.length,
@@ -49,5 +66,7 @@ export async function GET(req: Request) {
     sourceStatus: statuses,
     robot: { runsToday: await r.get(`robot:runs:${new Date().toISOString().slice(0, 10)}`), running: !!(await r.get("robot:running")) },
     around,
+    osm,
+    allSources: sources.map((x) => [x.startUrl, x.city, x.lastStatus, x.listings]),
   });
 }
