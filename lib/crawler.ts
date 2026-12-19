@@ -1,0 +1,536 @@
+/**
+ * Polite crawler for real-estate websites.
+ * - Follows robots.txt (Disallow / Allow / Crawl-delay) and identifies itself.
+ * - Finds listing pages through the site's sitemaps, or by following links from the start page.
+ * - Reads each listing from the page's structured data (schema.org JSON-LD), with Open Graph as a fallback.
+ * - Stores title, price, location, photo links and the original URL; photos stay on the agency's site.
+ */
+import { CURRENCIES, PROPERTY_TYPES, removeStale, upsertCrawled, type PropertyInput, type PropertyType } from "./properties";
+import { geocodeCached } from "./geocode";
+import { setSourceStatus, type Source } from "./sources";
+import { redis } from "./redis";
+
+export const BOT_NAME = "SearchToSoldBot";
+export const USER_AGENT = `Mozilla/5.0 (compatible; ${BOT_NAME}/1.0; +https://www.searchtosold.net/bot)`;
+const MAX_BYTES = 3_000_000;
+const STALE_DAYS = 30;
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+export async function fetchText(url: string, timeoutMs = 15000): Promise<{ status: number; text: string; type: string; finalUrl: string } | null> {
+  try {
+    const res = await fetch(url, {
+      headers: { "User-Agent": USER_AGENT, Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.5" },
+      redirect: "follow",
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    const type = res.headers.get("content-type") ?? "";
+    if (!res.ok) return { status: res.status, text: "", type, finalUrl: res.url || url };
+    if (!/html|xml|text\/plain/i.test(type) && !/\.(xml|txt)(\?|$)/i.test(url)) return { status: res.status, text: "", type, finalUrl: res.url || url };
+    const buf = await res.arrayBuffer();
+    let bytes = new Uint8Array(buf.byteLength > MAX_BYTES ? buf.slice(0, MAX_BYTES) : buf);
+    // Gzipped sitemaps (.xml.gz)
+    if (bytes[0] === 0x1f && bytes[1] === 0x8b) {
+      const { gunzipSync } = await import("zlib");
+      bytes = new Uint8Array(gunzipSync(bytes));
+    }
+    return { status: res.status, text: new TextDecoder("utf-8").decode(bytes), type, finalUrl: res.url || url };
+  } catch {
+    return null;
+  }
+}
+
+/* ---------------- robots.txt ---------------- */
+
+export interface Robots {
+  allowed(url: string): boolean;
+  delayMs: number;
+  sitemaps: string[];
+}
+
+export function parseRobots(text: string): Robots {
+  type Group = { agents: string[]; rules: { allow: boolean; path: string }[]; delay?: number };
+  const groups: Group[] = [];
+  const sitemaps: string[] = [];
+  let current: Group | null = null;
+  let lastWasAgent = false;
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.replace(/#.*/, "").trim();
+    const m = line.match(/^([a-z-]+)\s*:\s*(.*)$/i);
+    if (!m) continue;
+    const field = m[1].toLowerCase();
+    const value = m[2].trim();
+    if (field === "sitemap") {
+      if (value) sitemaps.push(value);
+      continue;
+    }
+    if (field === "user-agent") {
+      if (!current || !lastWasAgent) {
+        current = { agents: [], rules: [] };
+        groups.push(current);
+      }
+      current.agents.push(value.toLowerCase());
+      lastWasAgent = true;
+      continue;
+    }
+    lastWasAgent = false;
+    if (!current) continue;
+    if (field === "disallow" || field === "allow") {
+      if (field === "disallow" && !value) continue; // empty Disallow = allow all
+      current.rules.push({ allow: field === "allow", path: value });
+    } else if (field === "crawl-delay") {
+      const d = Number(value);
+      if (Number.isFinite(d)) current.delay = d;
+    }
+  }
+  const bot = BOT_NAME.toLowerCase();
+  const group =
+    groups.find((g) => g.agents.some((a) => a !== "*" && bot.includes(a))) ?? groups.find((g) => g.agents.includes("*"));
+  const rules = group?.rules ?? [];
+  const toRegex = (path: string) =>
+    new RegExp("^" + path.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\\\$$/, "$"));
+  const compiled = rules.map((r) => ({ ...r, re: toRegex(r.path), len: r.path.length }));
+  return {
+    sitemaps,
+    delayMs: Math.min(30, group?.delay ?? 0) * 1000,
+    allowed(url: string) {
+      let path: string;
+      try {
+        const u = new URL(url);
+        path = u.pathname + u.search;
+      } catch {
+        return false;
+      }
+      let best: { allow: boolean; len: number } | null = null;
+      for (const r of compiled) {
+        if (r.re.test(path) && (!best || r.len > best.len || (r.len === best.len && r.allow))) best = r;
+      }
+      return best ? best.allow : true;
+    },
+  };
+}
+
+async function loadRobots(origin: string): Promise<Robots> {
+  const res = await fetchText(`${origin}/robots.txt`, 10000);
+  if (res && res.status >= 200 && res.status < 300) return parseRobots(res.text);
+  // 4xx: no robots.txt, everything allowed. 5xx / network error: stay away for now.
+  if (res && res.status >= 400 && res.status < 500) return parseRobots("");
+  return { allowed: () => false, delayMs: 0, sitemaps: [] };
+}
+
+/* ---------------- HTML helpers ---------------- */
+
+const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
+export function decodeEntities(s: string): string {
+  return s
+    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
+    .replace(/&([a-z]+);/gi, (m, n) => ENTITIES[n.toLowerCase()] ?? m);
+}
+const stripTags = (s: string) => decodeEntities(s.replace(/<[^>]*>/g, " ")).replace(/\s+/g, " ").trim();
+
+function metaTags(html: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const m of html.matchAll(/<meta\s+[^>]*>/gi)) {
+    const tag = m[0];
+    const key = tag.match(/(?:property|name|itemprop)\s*=\s*["']([^"']+)["']/i)?.[1]?.toLowerCase();
+    const content = tag.match(/content\s*=\s*["']([^"']*)["']/i)?.[1];
+    if (key && content !== undefined && !(key in out)) out[key] = decodeEntities(content).trim();
+  }
+  return out;
+}
+
+export function extractLinks(html: string, base: string): string[] {
+  const out = new Set<string>();
+  for (const m of html.matchAll(/<a\s[^>]*href\s*=\s*["']([^"'#]+)["']/gi)) {
+    try {
+      const u = new URL(decodeEntities(m[1]), base);
+      if (/^https?:$/.test(u.protocol)) {
+        u.hash = "";
+        out.add(u.toString());
+      }
+    } catch {}
+  }
+  return [...out];
+}
+
+/* ---------------- listing extraction ---------------- */
+
+type Json = Record<string, unknown>;
+const asArray = <T>(v: T | T[] | undefined | null): T[] => (v === undefined || v === null ? [] : Array.isArray(v) ? v : [v]);
+const typesOf = (n: Json) => asArray(n["@type"] as string | string[]).map((t) => String(t).toLowerCase());
+
+const LISTING_TYPES = new Set([
+  "realestatelisting", "offer", "product", "residence", "accommodation", "house", "singlefamilyresidence",
+  "apartment", "apartmentcomplex", "place", "landform", "gatedresidencecommunity", "suite", "room", "individualproduct",
+]);
+
+function jsonLdNodes(html: string): Json[] {
+  const nodes: Json[] = [];
+  const walk = (v: unknown, depth = 0) => {
+    if (depth > 6 || !v || typeof v !== "object") return;
+    if (Array.isArray(v)) return v.forEach((x) => walk(x, depth + 1));
+    const o = v as Json;
+    nodes.push(o);
+    if (o["@graph"]) walk(o["@graph"], depth + 1);
+  };
+  for (const m of html.matchAll(/<script[^>]*type\s*=\s*["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
+    try {
+      walk(JSON.parse(m[1].trim().replace(/^<!--|-->$/g, "")));
+    } catch {
+      // broken JSON-LD on the page: skip it
+    }
+  }
+  return nodes;
+}
+
+function num(v: unknown): number | null {
+  if (typeof v === "number") return Number.isFinite(v) ? v : null;
+  if (typeof v !== "string") return null;
+  const negative = /^\s*-/.test(v);
+  let s = v.replace(/[^\d.,]/g, "");
+  if (!s) return null;
+  // "1.250.000,00" / "1,250,000.00" / "390.000" / "390,000"
+  const lastDot = s.lastIndexOf(".");
+  const lastComma = s.lastIndexOf(",");
+  if (lastDot > -1 && lastComma > -1) {
+    s = lastComma > lastDot ? s.replace(/\./g, "").replace(",", ".") : s.replace(/,/g, "");
+  } else if (lastComma > -1) {
+    s = /,\d{3}$/.test(s) ? s.replace(/,/g, "") : s.replace(",", ".");
+  } else if (lastDot > -1 && /\.\d{3}$/.test(s) && (s.match(/\./g) ?? []).length >= 1) {
+    s = s.replace(/\./g, "");
+  }
+  const n = Number(s) * (negative ? -1 : 1);
+  return Number.isFinite(n) ? n : null;
+}
+
+const str = (v: unknown): string => (typeof v === "string" ? decodeEntities(v).trim() : typeof v === "number" ? String(v) : "");
+
+function images(v: unknown, base: string): string[] {
+  const out: string[] = [];
+  for (const x of asArray(v as unknown)) {
+    const u = typeof x === "string" ? x : x && typeof x === "object" ? str((x as Json).url ?? (x as Json).contentUrl) : "";
+    if (!u) continue;
+    try {
+      const abs = new URL(u, base);
+      if (abs.protocol === "https:" || abs.protocol === "http:") out.push(abs.toString());
+    } catch {}
+  }
+  return out;
+}
+
+function guessType(text: string): PropertyType {
+  const t = text.toLowerCase();
+  if (/apartment|apartamento|flat|condo|studio|loft|penthouse|cobertura|kitnet|piso|appartement|wohnung/.test(t)) return "apartment";
+  if (/\bland\b|terreno|\blote\b|\bplot\b|terrain|solar\b/.test(t)) return "land";
+  if (/farm|fazenda|s[ií]tio|ch[aá]cara|ranch|quinta|finca/.test(t)) return "farm";
+  if (/commercial|comercial|office|escrit[oó]rio|\bloja\b|\bsala\b|warehouse|galp[aã]o|retail|shop/.test(t)) return "commercial";
+  if (/house|casa|villa|moradia|sobrado|home|residence|bungalow|maison|chalet|townhouse/.test(t)) return "house";
+  return "other";
+}
+
+const COUNTRY_CODES: Record<string, string> = {
+  BR: "Brazil", PT: "Portugal", ES: "Spain", US: "United States", GB: "United Kingdom", UK: "United Kingdom", FR: "France",
+  IT: "Italy", DE: "Germany", AE: "United Arab Emirates", AR: "Argentina", UY: "Uruguay", CL: "Chile", MX: "Mexico",
+  CO: "Colombia", CA: "Canada", AU: "Australia", CH: "Switzerland", NL: "Netherlands", IE: "Ireland", PY: "Paraguay",
+};
+const countryName = (v: string) => COUNTRY_CODES[v.toUpperCase()] ?? v;
+
+export interface Extracted {
+  input: Omit<PropertyInput, "lat" | "lng">;
+  lat?: number;
+  lng?: number;
+}
+
+/** Reads one listing from a page. Returns null when the page is not a single listing with a price. */
+export function extractListing(html: string, url: string, src: Pick<Source, "city" | "country" | "currency">): Extracted | null {
+  const nodes = jsonLdNodes(html);
+  const meta = metaTags(html);
+
+  let title = "", description = "", price: number | null = null, currency = "";
+  let street = "", city = "", country = "", typeText = "";
+  let bedrooms: number | null = null, area: number | null = null;
+  let lat: number | undefined, lng: number | undefined;
+  let imgs: string[] = [];
+
+  const candidates = nodes.filter((n) => typesOf(n).some((t) => LISTING_TYPES.has(t)));
+  const priced = candidates.filter((n) => typesOf(n).includes("offer") || n.offers || n.price);
+  // A listing page has one main priced item; list pages have many, which we skip.
+  if (priced.length > 3) return null;
+
+  const readAddress = (a: unknown) => {
+    for (const x of asArray(a as unknown)) {
+      if (typeof x === "string") {
+        if (!street) street = decodeEntities(x);
+        continue;
+      }
+      if (!x || typeof x !== "object") continue;
+      const o = x as Json;
+      street ||= str(o.streetAddress);
+      city ||= str(o.addressLocality) || str(o.addressRegion);
+      const c = o.addressCountry;
+      country ||= typeof c === "object" && c ? str((c as Json).name) : str(c);
+    }
+  };
+  const readGeo = (g: unknown) => {
+    for (const x of asArray(g as unknown)) {
+      if (!x || typeof x !== "object") continue;
+      const la = num((x as Json).latitude), lo = num((x as Json).longitude);
+      if (la !== null && lo !== null && Math.abs(la) <= 90 && Math.abs(lo) <= 180 && !(la === 0 && lo === 0)) {
+        lat ??= la;
+        lng ??= lo;
+      }
+    }
+  };
+  const readOffer = (o: unknown) => {
+    for (const x of asArray(o as unknown)) {
+      if (!x || typeof x !== "object") continue;
+      const of = x as Json;
+      price ??= num(of.price) ?? num(of.lowPrice) ?? num((of.priceSpecification as Json | undefined)?.price);
+      currency ||= str(of.priceCurrency) || str((of.priceSpecification as Json | undefined)?.priceCurrency);
+      if (of.itemOffered) readItem(of.itemOffered);
+    }
+  };
+  const readItem = (it: unknown) => {
+    for (const x of asArray(it as unknown)) {
+      if (!x || typeof x !== "object") continue;
+      const n = x as Json;
+      title ||= str(n.name);
+      description ||= str(n.description);
+      typeText += " " + typesOf(n).join(" ");
+      imgs.push(...images(n.image ?? n.photo, url));
+      readAddress(n.address ?? (n.location as Json | undefined)?.address);
+      readGeo(n.geo ?? (n.location as Json | undefined)?.geo);
+      bedrooms ??= num(n.numberOfBedrooms) ?? num(n.numberOfRooms);
+      const fs = n.floorSize as Json | undefined;
+      if (area === null && fs) {
+        const v = num(fs.value ?? fs);
+        const unit = str(fs.unitCode).toUpperCase();
+        if (v !== null) area = unit === "FTK" || unit === "SQFT" ? Math.round(v * 0.0929) : v;
+      }
+      if (n.offers) readOffer(n.offers);
+      if (n.price) {
+        price ??= num(n.price);
+        currency ||= str(n.priceCurrency);
+      }
+      if (n.about) readItem(n.about);
+      if (n.mainEntity) readItem(n.mainEntity);
+      if (n.containsPlace) readItem(n.containsPlace);
+    }
+  };
+
+  // Prefer the real-estate listing node, then offers, then any matching node.
+  const order = [...candidates].sort((a, b) => {
+    const w = (n: Json) => (typesOf(n).includes("realestatelisting") ? 0 : n.offers || n.price ? 1 : 2);
+    return w(a) - w(b);
+  });
+  for (const n of order) {
+    if (typesOf(n).includes("offer")) readOffer(n);
+    else readItem(n);
+  }
+
+  // Open Graph / meta fallback
+  title ||= meta["og:title"] || stripTags(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? "");
+  description ||= meta["og:description"] || meta["description"] || "";
+  price ??= num(meta["product:price:amount"] ?? meta["og:price:amount"] ?? meta["price"]);
+  currency ||= meta["product:price:currency"] || meta["og:price:currency"] || meta["pricecurrency"] || "";
+  if (!imgs.length && meta["og:image"]) imgs = images(meta["og:image"], url);
+  city ||= meta["og:locality"] || "";
+  country ||= meta["og:country-name"] || "";
+  if (lat === undefined) {
+    const la = num(meta["place:location:latitude"] ?? meta["og:latitude"]);
+    const lo = num(meta["place:location:longitude"] ?? meta["og:longitude"]);
+    if (la !== null && lo !== null) {
+      lat = la;
+      lng = lo;
+    }
+  }
+
+  city ||= src.city;
+  country = countryName(country || src.country);
+  currency = (currency || src.currency || "").toUpperCase();
+  if (currency === "R$") currency = "BRL";
+  if (currency === "€") currency = "EUR";
+  if (currency === "$") currency = "USD";
+
+  if (!price || price < 1000 || price > 2e9) return null;
+  if (!CURRENCIES.includes(currency)) return null;
+  if (!title || title.length < 3) return null;
+  if (!city || !country) return null;
+  if (!imgs.length) return null;
+
+  const type = guessType(`${typeText} ${title} ${url}`);
+  return {
+    input: {
+      title: title.slice(0, 120),
+      type: (PROPERTY_TYPES as readonly string[]).includes(type) ? type : "other",
+      price: Math.round(price),
+      currency,
+      bedrooms: bedrooms === null ? null : Math.max(0, Math.round(bedrooms)),
+      area: area === null ? null : Math.round(area),
+      address: street.slice(0, 160),
+      city: city.slice(0, 80),
+      country: country.slice(0, 80),
+      description: stripTags(description).slice(0, 1500),
+      images: [...new Set(imgs)].slice(0, 10),
+    },
+    ...(lat !== undefined && lng !== undefined ? { lat, lng } : {}),
+  };
+}
+
+/* ---------------- discovery ---------------- */
+
+const LISTING_HINT =
+  /im[oó]ve(l|is)|imovel|property|properties|listing|propriedade|for-sale|venda|comprar|detalhe|anuncio|casa|apartamento|apartment|house|villa|terreno|real-estate|realestate|inmueble|immobil|expose|homedetails|\/\d{4,}/i;
+const SKIP = /\.(jpe?g|png|gif|webp|svg|pdf|zip|mp4|css|js|ico)(\?|$)|\/(login|cadastro|signup|register|cart|checkout|contato|contact|blog|wp-admin|wp-json|feed|tag|author)\b/i;
+
+async function sitemapUrls(sitemaps: string[], host: string, robots: Robots, limit: number, delay: number): Promise<string[]> {
+  const out = new Set<string>();
+  const queue = [...sitemaps];
+  let fetched = 0;
+  while (queue.length && fetched < 30 && out.size < limit * 4) {
+    const sm = queue.shift()!;
+    if (!robots.allowed(sm)) continue;
+    const res = await fetchText(sm);
+    fetched++;
+    if (!res?.text) continue;
+    const locs = [...res.text.matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/gi)].map((m) => decodeEntities(m[1]));
+    const isIndex = /<sitemapindex/i.test(res.text);
+    for (const loc of locs) {
+      try {
+        if (new URL(loc).host !== host) continue;
+      } catch {
+        continue;
+      }
+      if (isIndex) {
+        // Listing sitemaps first
+        if (LISTING_HINT.test(loc)) queue.unshift(loc);
+        else queue.push(loc);
+      } else out.add(loc);
+    }
+    await sleep(delay);
+  }
+  return [...out];
+}
+
+export interface CrawlResult {
+  pages: number;
+  saved: number;
+  removed: number;
+  status: string;
+}
+
+/** Crawls one source. Stops at maxPages, or when `deadline` (ms timestamp) is reached. */
+export async function crawlSource(src: Source, opts: { deadline?: number; log?: (s: string) => void } = {}): Promise<CrawlResult> {
+  const log = opts.log ?? (() => {});
+  const started = new Date().toISOString();
+  const start = new URL(src.startUrl);
+  const host = start.host;
+  const origin = start.origin;
+  const robots = await loadRobots(origin);
+  const delay = Math.max(1500, robots.delayMs);
+  const timeLeft = () => !opts.deadline || Date.now() < opts.deadline - delay - 2000;
+  const include = src.include.trim().toLowerCase();
+  const wanted = (u: string) => {
+    try {
+      const x = new URL(u);
+      if (x.host !== host || SKIP.test(x.pathname)) return false;
+    } catch {
+      return false;
+    }
+    return include ? u.toLowerCase().includes(include) : LISTING_HINT.test(u);
+  };
+
+  if (!robots.allowed(src.startUrl)) {
+    const status = "Blocked by the site's robots.txt: it does not allow crawlers.";
+    await setSourceStatus(src.id, { lastRunAt: started, lastStatus: status });
+    return { pages: 0, saved: 0, removed: 0, status };
+  }
+
+  const sitemaps = robots.sitemaps.length ? robots.sitemaps : [`${origin}/sitemap.xml`];
+  let urls = (await sitemapUrls(sitemaps, host, robots, src.maxPages, delay)).filter(wanted);
+  log(`${src.name}: ${urls.length} listing URLs from sitemaps`);
+  // Pages read longest ago (or never) first, so each run continues where the last one stopped.
+  const visitedKey = `crawl:${src.id}:visited`;
+  if (urls.length) {
+    const last: Record<string, number> = {};
+    for (let i = 0; i < urls.length; i += 500) {
+      const batch = urls.slice(i, i + 500);
+      const vals = await redis().hmget<Record<string, number | null>>(visitedKey, ...batch);
+      for (const u of batch) last[u] = Number(vals?.[u] ?? 0) || 0;
+    }
+    urls = urls.sort((a, b) => last[a] - last[b]);
+  }
+
+  const seen = new Set<string>();
+  const queue: string[] = [];
+  const followLinks = urls.length === 0;
+  if (followLinks) queue.push(src.startUrl);
+  else queue.push(...urls.slice(0, src.maxPages));
+
+  let pages = 0, saved = 0, blocked = 0, failed = 0;
+  while (queue.length && pages < src.maxPages && timeLeft()) {
+    const url = queue.shift()!;
+    if (seen.has(url)) continue;
+    seen.add(url);
+    if (!robots.allowed(url)) {
+      blocked++;
+      continue;
+    }
+    const res = await fetchText(url);
+    pages++;
+    if (!followLinks) await redis().hset(visitedKey, { [url]: Date.now() });
+    if (!res || !res.text) {
+      failed++;
+      if (res && (res.status === 403 || res.status === 429)) {
+        log(`${src.name}: the site refused the crawler (HTTP ${res.status}); stopping`);
+        break;
+      }
+      await sleep(delay);
+      continue;
+    }
+    const found = extractListing(res.text, res.finalUrl || url, src);
+    if (found) {
+      let point = found.lat !== undefined && found.lng !== undefined ? { lat: found.lat, lng: found.lng } : null;
+      if (!point) {
+        point =
+          (found.input.address ? await geocodeCached(`${found.input.address}, ${found.input.city}, ${found.input.country}`) : null) ??
+          (await geocodeCached(`${found.input.city}, ${found.input.country}`));
+        await sleep(1100); // Nominatim allows one request per second
+      }
+      if (point) {
+        await upsertCrawled(src.id, { ...found.input, ...point }, res.finalUrl || url);
+        saved++;
+      }
+    }
+    if (followLinks) {
+      for (const link of extractLinks(res.text, res.finalUrl || url)) {
+        if (!seen.has(link) && wanted(link) && queue.length < src.maxPages * 3) queue.push(link);
+      }
+      // Also follow pagination / listing index pages on the same site.
+      for (const link of extractLinks(res.text, res.finalUrl || url)) {
+        if (!seen.has(link) && /[?&](page|pagina|pg)=\d+|\/page\/\d+/i.test(link) && new URL(link).host === host) queue.push(link);
+      }
+    }
+    await sleep(delay);
+  }
+
+  // Listings not seen for a month were sold or removed: take them out (only after a full pass).
+  let removed = 0;
+  if (!queue.length || pages >= src.maxPages) {
+    const before = new Date(Date.now() - STALE_DAYS * 86400_000).toISOString();
+    removed = await removeStale(src.id, before);
+  }
+  const { agencyProperties } = await import("./properties");
+  const listings = (await agencyProperties(src.id)).length;
+  let status = `${pages} pages read, ${saved} listings saved`;
+  if (removed) status += `, ${removed} old ones removed`;
+  if (blocked) status += `, ${blocked} pages skipped (robots.txt)`;
+  if (failed) status += `, ${failed} pages failed`;
+  if (pages > 0 && saved === 0)
+    status += ". No listing data found: the site may not publish structured data, or set 'Only URLs containing' to the listing path.";
+  if (!timeLeft() && queue.length) status += " (time limit reached; the next run continues)";
+  await setSourceStatus(src.id, { lastRunAt: started, lastStatus: status, listings });
+  log(`${src.name}: ${status}`);
+  return { pages, saved, removed, status };
+}

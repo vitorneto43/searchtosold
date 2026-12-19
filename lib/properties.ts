@@ -1,6 +1,7 @@
-import { randomUUID } from "crypto";
+import { createHash, randomUUID } from "crypto";
 import { redis } from "./redis";
 import { agencyOf, getUser, type Agency } from "./users";
+import { getSource, isSourceId, sourceAgency } from "./sources";
 
 import { PROPERTY_TYPES } from "./property-constants";
 export { PROPERTY_TYPES };
@@ -31,6 +32,9 @@ export interface Property {
   lng: number;
   createdAt: string;
   updatedAt: string;
+  /** Crawled listings: the page on the agency's own website. */
+  url?: string;
+  seenAt?: string;
 }
 
 export interface PropertyWithAgency extends Property {
@@ -38,7 +42,7 @@ export interface PropertyWithAgency extends Property {
   similar?: boolean;
 }
 
-export type PropertyInput = Omit<Property, "id" | "agencyId" | "createdAt" | "updatedAt">;
+export type PropertyInput = Omit<Property, "id" | "agencyId" | "createdAt" | "updatedAt" | "url" | "seenAt">;
 
 const propKey = (id: string) => `prop:${id}`;
 const ALL = "props:all";
@@ -114,6 +118,39 @@ export async function deleteProperty(prop: Property): Promise<void> {
   await r.srem(byAgency(prop.agencyId), prop.id);
 }
 
+/** Adds or refreshes a listing found by the crawler. Its id comes from the page URL. */
+export async function upsertCrawled(sourceId: string, input: PropertyInput, url: string): Promise<Property> {
+  const id = "c" + createHash("sha1").update(url).digest("hex").slice(0, 20);
+  const now = new Date().toISOString();
+  const existing = await getProperty(id);
+  const prop: Property = { ...input, id, agencyId: sourceId, url, createdAt: existing?.createdAt ?? now, updatedAt: now, seenAt: now };
+  const r = redis();
+  await r.set(propKey(id), prop);
+  if (!existing) {
+    await r.zadd(ALL, { score: Date.now(), member: id });
+    await r.sadd(byAgency(sourceId), id);
+  }
+  return prop;
+}
+
+/** Removes a source's listings the crawler has not seen since `before` (sold or taken down). */
+export async function removeStale(sourceId: string, before: string): Promise<number> {
+  const props = await agencyProperties(sourceId);
+  let n = 0;
+  for (const p of props) {
+    if ((p.seenAt ?? p.updatedAt) < before) {
+      await deleteProperty(p);
+      n++;
+    }
+  }
+  return n;
+}
+
+export async function deleteAllOf(agencyId: string): Promise<void> {
+  for (const p of await agencyProperties(agencyId)) await deleteProperty(p);
+  await redis().del(byAgency(agencyId));
+}
+
 async function loadMany(ids: string[]): Promise<Property[]> {
   if (!ids.length) return [];
   const rows = await redis().mget<(Property | null)[]>(...ids.map(propKey));
@@ -130,8 +167,13 @@ async function withAgencies(props: Property[]): Promise<PropertyWithAgency[]> {
   const out: PropertyWithAgency[] = [];
   for (const p of props) {
     if (!cache.has(p.agencyId)) {
-      const u = await getUser(p.agencyId);
-      cache.set(p.agencyId, u ? agencyOf(u) : null);
+      if (isSourceId(p.agencyId)) {
+        const src = await getSource(p.agencyId);
+        cache.set(p.agencyId, src ? sourceAgency(src) : null);
+      } else {
+        const u = await getUser(p.agencyId);
+        cache.set(p.agencyId, u ? agencyOf(u) : null);
+      }
     }
     const agency = cache.get(p.agencyId);
     if (agency) out.push({ ...p, agency });
@@ -157,7 +199,29 @@ export interface SearchFilters {
 }
 
 /** Text search over listed properties. When few match, similar ones (same country or type) are added. */
-export async function searchListings(f: SearchFilters, limit = 40): Promise<PropertyWithAgency[]> {
+const toRad = (d: number) => (d * Math.PI) / 180;
+export function distanceKm(a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
+  const h = Math.sin(toRad(b.lat - a.lat) / 2) ** 2 + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(toRad(b.lng - a.lng) / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(h));
+}
+
+/** Words of the query that are not property types or bedroom counts: usually the place. */
+export function placeWords(query: string): string {
+  return norm(query)
+    .split(/[^a-z0-9]+/)
+    .filter((t) => t.length >= 2 && !STOP.has(t) && !(PROPERTY_TYPES as readonly string[]).includes(SYN[t] ?? t) && !/^\d+$/.test(t) && !NOISE.has(t))
+    .join(" ");
+}
+
+const SYN: Record<string, string> = {
+  flat: "apartment", apartamento: "apartment", apartamentos: "apartment", apartments: "apartment", condo: "apartment",
+  villa: "house", casa: "house", casas: "house", houses: "house", home: "house", homes: "house",
+  terreno: "land", terrenos: "land", lote: "land", plot: "land", fazenda: "farm", sitio: "farm", ranch: "farm",
+  sala: "commercial", loja: "commercial", office: "commercial", galpao: "commercial",
+};
+const NOISE = new Set("bedroom bedrooms bed beds bd quarto quartos br property properties imovel imoveis cheap barato view vista".split(" "));
+
+export async function searchListings(f: SearchFilters & { near?: { lat: number; lng: number } | null }, limit = 40): Promise<PropertyWithAgency[]> {
   const ids = await redis().zrange<string[]>(ALL, 0, 1999, { rev: true });
   const all = await loadMany(ids);
 
@@ -167,10 +231,6 @@ export async function searchListings(f: SearchFilters, limit = 40): Promise<Prop
     (!f.maxPriceUsd || usdPrice(p) <= f.maxPriceUsd) &&
     (!f.minBedrooms || (p.bedrooms ?? 0) >= f.minBedrooms);
 
-  const SYN: Record<string, string> = {
-    flat: "apartment", apartamento: "apartment", condo: "apartment", villa: "house", casa: "house", home: "house",
-    terreno: "land", lote: "land", plot: "land", fazenda: "farm", sitio: "farm", ranch: "farm", sala: "commercial", loja: "commercial", office: "commercial",
-  };
   const tokens = norm(f.query)
     .split(/[^a-z0-9]+/)
     .filter((t) => t.length >= 2 && !STOP.has(t))
@@ -217,9 +277,18 @@ export async function searchListings(f: SearchFilters, limit = 40): Promise<Prop
         countries.add(norm(p.country));
       }
     }
+    // Closest to what was asked: near the place searched (or the exact results), same type, then by words.
+    const ref =
+      f.near ??
+      (matches.length
+        ? { lat: matches.reduce((a, p) => a + p.lat, 0) / matches.length, lng: matches.reduce((a, p) => a + p.lng, 0) / matches.length }
+        : null);
+    const wantType = typeTokens[0] ?? f.type;
+    const rank = (p: Property) =>
+      (ref ? distanceKm(ref, p) : 0) + (wantType && p.type !== wantType ? 800 : 0) - score(p) * 50;
     similar = candidates
-      .filter((p) => !seen.has(p.id) && (score(p) > 0 || countries.has(norm(p.country)) || types.has(p.type)))
-      .sort((a, b) => score(b) - score(a))
+      .filter((p) => !seen.has(p.id) && (ref !== null || score(p) > 0 || countries.has(norm(p.country)) || types.has(p.type)))
+      .sort((a, b) => rank(a) - rank(b))
       .slice(0, 12);
   }
 

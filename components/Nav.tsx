@@ -24,6 +24,12 @@ export default function Nav({
         <span className="logo">🌎</span> Search to Sold
       </Link>
       <div className="nav-right">
+        {checked && user?.admin && (
+          <>
+            <Link className="btn sm" href="/admin">Admin</Link>
+            <button className="linkish small" onClick={onLogout}>Log out</button>
+          </>
+        )}
         {checked && user?.role === "agency" && (
           <>
             <span className="plan agency">AGENCY</span>
@@ -31,7 +37,7 @@ export default function Nav({
             <button className="linkish small" onClick={onLogout}>Log out</button>
           </>
         )}
-        {checked && user && user.role !== "agency" && (
+        {checked && user && user.role !== "agency" && !user.admin && (
           <>
             <span className={`plan ${user.plan}`}>{user.plan === "pro" ? "PRO" : "FREE"}</span>
             <span className="muted small hide-sm">

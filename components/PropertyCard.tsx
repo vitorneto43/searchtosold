@@ -21,7 +21,7 @@ export default function PropertyCard({
   return (
     <article className={`prop${active ? " active" : ""}`} onMouseEnter={onSelect} onClick={onOpen}>
       <div className="prop-img">
-        {p.images[0] ? <img src={p.images[0]} alt={p.title} loading="lazy" /> : <div className="noimg">No photo</div>}
+        {p.images[0] ? <img src={p.images[0]} alt={p.title} loading="lazy" referrerPolicy="no-referrer" onError={(e) => ((e.currentTarget.style.visibility = "hidden"))} /> : <div className="noimg">No photo</div>}
         {p.images.length > 1 && <span className="count">📷 {p.images.length}</span>}
         {p.similar && <span className="similar">Similar</span>}
       </div>
@@ -30,6 +30,11 @@ export default function PropertyCard({
         <h3>{p.title}</h3>
         <p className="muted small">📍 {[p.city, p.country].join(", ")}</p>
         {facts && <p className="facts">{facts}</p>}
+        {p.url && (
+          <a className="source-link small" href={`/go/${p.id}`} target="_blank" rel="noopener sponsored" onClick={(e) => e.stopPropagation()}>
+            View listing ↗
+          </a>
+        )}
         {showAgency && (
           <Link className="agency-link small" href={`/agency/${p.agency.id}`} onClick={(e) => e.stopPropagation()}>
             🏢 {p.agency.name}

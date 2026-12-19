@@ -94,6 +94,9 @@ select { appearance: auto; }
 .prop-price.big { font-size: 1.5rem; margin-top: 6px; }
 .facts { font-size: .82rem; color: #cbd5e1; }
 .agency-link { margin-top: 6px; color: #a5b4fc; }
+.source-link { margin-top: 6px; color: var(--brand); font-weight: 600; }
+.dash .notice { margin: 0 0 12px; cursor: default; }
+.modal .btn.primary { text-align: center; text-decoration: none; }
 
 .modal.wide { max-width: 760px; max-height: 92vh; overflow: auto; }
 .gallery { position: relative; border-radius: 14px; overflow: hidden; background: #000; aspect-ratio: 16 / 10; }

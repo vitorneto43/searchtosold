@@ -14,7 +14,7 @@ export default function PropertyModal({ p, onClose }: { p: PropertyWithAgency; o
         <button type="button" className="modal-x" onClick={onClose} aria-label="Close">×</button>
         {n > 0 && (
           <div className="gallery">
-            <img src={p.images[i]} alt={`${p.title} photo ${i + 1}`} />
+            <img src={p.images[i]} alt={`${p.title} photo ${i + 1}`} referrerPolicy="no-referrer" />
             {n > 1 && (
               <>
                 <button className="gal-btn left" onClick={() => setI((i - 1 + n) % n)} aria-label="Previous photo">‹</button>
@@ -27,7 +27,7 @@ export default function PropertyModal({ p, onClose }: { p: PropertyWithAgency; o
         {n > 1 && (
           <div className="thumbs">
             {p.images.map((src, k) => (
-              <img key={src} src={src} alt="" className={k === i ? "on" : ""} onClick={() => setI(k)} />
+              <img key={src} src={src} alt="" referrerPolicy="no-referrer" className={k === i ? "on" : ""} onClick={() => setI(k)} />
             ))}
           </div>
         )}
@@ -40,9 +40,14 @@ export default function PropertyModal({ p, onClose }: { p: PropertyWithAgency; o
           {p.area !== null && <span>📐 {p.area} m²</span>}
         </div>
         {p.description && <p className="desc">{p.description}</p>}
+        {p.url && (
+          <a className="btn primary" href={`/go/${p.id}`} target="_blank" rel="noopener sponsored">
+            See the full listing on {p.agency.website ? new URL(p.agency.website).host.replace(/^www\./, "") : "the agency site"} ↗
+          </a>
+        )}
         <div className="agency-box">
           <div>
-            <span className="muted small">Listed by</span>
+            <span className="muted small">{p.url ? "Found on" : "Listed by"}</span>
             <b>{p.agency.name}</b>
             <span className="muted small">{[p.agency.city, p.agency.country].filter(Boolean).join(", ")}</span>
           </div>

@@ -112,8 +112,8 @@ export default function Home() {
             Properties for sale <span className="grad">all over the world</span>
           </h1>
           <p className="muted">
-            Real-estate agencies list their properties here, with photos, price and location. Search, see them on the
-            globe and discover every property each agency has.
+            Properties for sale from real-estate agency websites around the world, with photos, price and location.
+            Search, see them on the globe and open the most similar ones.
           </p>
 
           <form

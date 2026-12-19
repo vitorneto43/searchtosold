@@ -39,6 +39,14 @@ export interface PublicUser {
   plan: Plan;
   freeSearchesLeft: number;
   proSearchesLeftThisMonth: number | null;
+  admin: boolean;
+}
+
+/** Admins are the e-mails in ADMIN_EMAILS (comma separated). */
+export function isAdminEmail(email: string | undefined | null): boolean {
+  if (!email) return false;
+  const list = (process.env.ADMIN_EMAILS ?? "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
+  return list.includes(email.toLowerCase());
 }
 
 const userKey = (id: string) => `user:${id}`;
@@ -125,6 +133,7 @@ export async function toPublic(user: User): Promise<PublicUser> {
     plan: user.plan,
     freeSearchesLeft: Math.max(0, FREE_SEARCHES - user.searchesUsed),
     proSearchesLeftThisMonth: user.plan === "pro" ? Math.max(0, PRO_MONTHLY_SEARCHES - usedThisMonth) : null,
+    admin: isAdminEmail(user.email),
   };
 }
 

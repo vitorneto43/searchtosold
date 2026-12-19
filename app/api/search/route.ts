@@ -1,6 +1,7 @@
 import { currentUser } from "@/lib/session";
-import { getUser, reserveSearch, toPublic } from "@/lib/users";
-import { searchListings, USD_RATES } from "@/lib/properties";
+import { getUser, isAdminEmail, reserveSearch, toPublic } from "@/lib/users";
+import { placeWords, searchListings, USD_RATES } from "@/lib/properties";
+import { geocodeCached } from "@/lib/geocode";
 
 export async function POST(req: Request) {
   const user = await currentUser();
@@ -15,10 +16,14 @@ export async function POST(req: Request) {
     type: body.type ? String(body.type) : undefined,
     maxPriceUsd: Number.isFinite(maxPrice) && maxPrice > 0 ? maxPrice * rate : undefined,
     minBedrooms: Number(body.minBedrooms) > 0 ? Number(body.minBedrooms) : undefined,
+    near: null as { lat: number; lng: number } | null,
   };
+  // Where the person is looking, so the most similar listings are the closest ones.
+  const place = placeWords(query);
+  if (place) filters.near = await geocodeCached(place).catch(() => null);
 
   // Agencies search for free; investors get the free searches, then Pro.
-  if (user.role !== "agency") {
+  if (user.role !== "agency" && !isAdminEmail(user.email)) {
     const reservation = await reserveSearch(user);
     if (!reservation.ok) {
       const error =
