@@ -689,26 +689,20 @@ export async function crawlSource(src: Source, opts: { deadline?: number; log?: 
  * Crawls the sources that waited longest (new ones first) until the deadline.
  * A lock in Redis stops two crawls from running at the same time.
  */
-export async function crawlDue(opts: { deadline: number; perSourceMs?: number; concurrency?: number; log?: (s: string) => void; near?: { lat: number; lng: number } | null }) {
+export async function crawlDue(opts: { deadline: number; perSourceMs?: number; concurrency?: number; log?: (s: string) => void; near?: { lat: number; lng: number; city?: string; localCity?: string } | null }) {
   const lockKey = "crawl:lock";
   const lockSeconds = Math.ceil((opts.deadline - Date.now()) / 1000) + 60;
   if (!(await redis().set(lockKey, Date.now(), { nx: true, ex: lockSeconds }))) return { crawled: 0, saved: 0 };
   try {
-    const { distanceKm } = await import("./properties");
-    const { geocodeCached } = await import("./geocode");
     let sources = (await listSources()).filter((s) => s.enabled);
-    // New sources first, then the ones read longest ago. Near a searched place, the closest first.
-    const placeOf = new Map<string, { lat: number; lng: number } | null>();
-    if (opts.near) {
-      for (const s of sources.filter((x) => !x.lastRunAt)) placeOf.set(s.id, await geocodeCached(`${s.city}, ${s.country}`));
-    }
-    const near = opts.near;
+    // New sources first, then the ones read longest ago. Near a searched place, that city's sites first
+    // (by name: looking up every site's position on the map would take longer than the whole job).
+    const fold = (x = "") => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+    const names = new Set([fold(opts.near?.city), fold(opts.near?.localCity)].filter(Boolean));
+    const here = (s: Source) => (names.has(fold(s.city)) ? 0 : 1);
     sources = sources.sort((a, b) => {
+      if (names.size && here(a) !== here(b)) return here(a) - here(b);
       if (!a.lastRunAt !== !b.lastRunAt) return a.lastRunAt ? 1 : -1;
-      if (near && !a.lastRunAt) {
-        const da = placeOf.get(a.id), db = placeOf.get(b.id);
-        return (da ? distanceKm(near, da) : 1e9) - (db ? distanceKm(near, db) : 1e9);
-      }
       return a.lastRunAt.localeCompare(b.lastRunAt);
     });
     // Several websites at the same time (each site still gets one page at a time).
