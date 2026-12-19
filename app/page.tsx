@@ -51,10 +51,10 @@ export default function Home() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const runSearchRef = useRef<((quiet: boolean) => void) | null>(null);
+  const runSearchRef = useRef<((quiet: boolean | "retry") => void) | null>(null);
   useEffect(() => () => { if (refreshTimer.current) clearTimeout(refreshTimer.current); }, []);
 
-  async function runSearch(q: string, who: PublicUser | null = user, quiet = false) {
+  async function runSearch(q: string, who: PublicUser | null = user, quiet: boolean | "retry" = false) {
     if (!who) {
       setAuthRole("investor");
       acc.setShowAuth(true);
@@ -88,7 +88,15 @@ export default function Home() {
       if (data.collecting && !quiet) refreshTimer.current = setTimeout(() => runSearchRef.current?.(true), 65_000);
       if (data.user) acc.setUser(data.user);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "The search failed. Please try again.");
+      if (quiet) {
+        // The automatic refresh failed (e.g. a weak connection): try once more later, without showing an error.
+        if (quiet !== "retry") refreshTimer.current = setTimeout(() => runSearchRef.current?.("retry"), 30_000);
+        return;
+      }
+      const msg = err instanceof Error ? err.message : "";
+      setError(msg === "Failed to fetch" || msg.includes("NetworkError") || msg.includes("Load failed")
+        ? "Connection problem. Check your internet and tap Search again."
+        : msg || "The search failed. Please try again.");
     } finally {
       setLoading(false);
     }
