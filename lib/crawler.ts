@@ -222,7 +222,7 @@ function images(v: unknown, base: string): string[] {
 
 function guessType(text: string): PropertyType {
   const t = text.toLowerCase();
-  if (/apartment|apartamento|flat|condo|studio|loft|penthouse|cobertura|kitnet|piso|appartement|wohnung/.test(t)) return "apartment";
+  if (/apartment|apartamento|flat|\bcondo\b|studio|loft|penthouse|cobertura|kitnet|piso|appartement|wohnung/.test(t)) return "apartment";
   if (/\bland\b|terreno|\blote\b|\bplot\b|terrain|solar\b/.test(t)) return "land";
   if (/farm|fazenda|s[ií]tio|ch[aá]cara|ranch|quinta|finca/.test(t)) return "farm";
   if (/commercial|comercial|office|escrit[oó]rio|\bloja\b|\bsala\b|warehouse|galp[aã]o|retail|shop/.test(t)) return "commercial";
@@ -420,6 +420,9 @@ export function extractListing(html: string, url: string, src: Pick<Source, "cit
     }
   }
 
+  // The page does not say its city: it must at least mention the agency's city (portals list many cities).
+  const fold = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  if (!city && src.city && !fold(visibleText(html)).includes(fold(src.city.split(/[,/]/)[0].trim()))) return null;
   city ||= src.city;
   country = countryName(country || src.country);
   // No price in structured data: read it from the visible page, like a person would.

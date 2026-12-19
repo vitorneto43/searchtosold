@@ -321,25 +321,21 @@ export async function searchListings(f: SearchFilters & { near?: { lat: number; 
     const wantType = typeTokens[0] ?? f.type;
     const rank = (p: Property) =>
       (ref ? distanceKm(ref, p) : 0) + (wantType && p.type !== wantType ? 800 : 0) - score(p) * 50;
-    // When a place was searched, similar listings must be near it (up to 300 km), never in another country.
+    // When a place was searched, similar listings must be near it (up to 80 km), never in another country.
     // Without a map point, the country typed in the search (or of the exact results) is the limit.
     const typedCountries = new Set(
       all.map((p) => norm(p.country)).filter((c) => c && tokens.some((t) => c === t || c.includes(t) && t.length >= 4)),
     );
     for (const p of matches) typedCountries.add(norm(p.country));
     const nearEnough = (p: Property) =>
-      f.near ? distanceKm(f.near, p) <= 300 : typedCountries.size ? typedCountries.has(norm(p.country)) : score(p) > 0;
+      f.near ? distanceKm(f.near, p) <= 80 : typedCountries.size ? typedCountries.has(norm(p.country)) : score(p) > 0;
     const pick = (ok: (p: Property) => boolean) =>
       candidates
         .filter((p) => !seen.has(p.id) && ok(p) && (ref !== null || score(p) > 0 || countries.has(norm(p.country)) || types.has(p.type)))
         .sort((a, b) => rank(a) - rank(b))
         .slice(0, 12);
+    // Only listings really close to the place searched; nothing from far-away cities.
     similar = pick(nearEnough);
-    // Nothing near the place: the closest ones in the same country, still never abroad.
-    const nearCountry = f.near?.country ? norm(f.near.country) : "";
-    if (!similar.length && (nearCountry || typedCountries.size)) {
-      similar = pick((p) => (nearCountry ? norm(p.country) === nearCountry : typedCountries.has(norm(p.country))));
-    }
   }
 
   const results = await withAgencies([...matches.slice(0, limit)]);
