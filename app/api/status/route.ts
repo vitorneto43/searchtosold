@@ -1,6 +1,6 @@
 import { redis } from "@/lib/redis";
 import { hostOf, listSources } from "@/lib/sources";
-import { agenciesNear } from "@/lib/discover";
+import { agenciesFromWeb, agenciesNear } from "@/lib/discover";
 import { extractLinks, extractListing, fetchText } from "@/lib/crawler";
 import { type Property } from "@/lib/properties";
 import { geocodeCached } from "@/lib/geocode";
@@ -33,7 +33,7 @@ export async function GET(req: Request) {
   let around: unknown = undefined;
   if (near) {
     const place = await geocodeCached(near).catch(() => null);
-    const cell = place ? await r.get(`discover2:${place.lat.toFixed(1)}:${place.lng.toFixed(1)}`) : null;
+    const cell = place ? await r.get(`${process.env.BRAVE_API_KEY ? "discover3w" : "discover2"}:${place.lat.toFixed(1)}:${place.lng.toFixed(1)}`) : null;
     around = {
       place,
       discoveredAt: cell ? new Date(Number(cell)).toISOString() : null,
@@ -48,7 +48,8 @@ export async function GET(req: Request) {
     const place = await geocodeCached(near).catch(() => null);
     if (place) {
       const t = Date.now();
-      osm = await agenciesNear(place).then((f) => ({ ms: Date.now() - t, found: f.map((x) => x.website) })).catch((e) => ({ error: String(e) }));
+      osm = await Promise.all([agenciesFromWeb(place).catch((e) => [{ website: String(e) }]), agenciesNear(place).catch(() => [])])
+        .then(([w, m]) => [...w, ...m]).then((f) => ({ ms: Date.now() - t, found: f.map((x) => x.website) })).catch((e) => ({ error: String(e) }));
     }
   }
   // ?test=<page of a known agency site>: shows what the robot reads from it.

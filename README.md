@@ -23,6 +23,7 @@ Stack: Next.js 15, Upstash Redis, Vercel Blob, Stripe, react-globe.gl.
    | `STRIPE_SECRET_KEY` | Stripe (conta Search to Sold) → Developers → API keys → Secret key (`sk_live_...`) |
    | `STRIPE_WEBHOOK_SECRET` | Stripe → Developers → Webhooks → endpoint abaixo → Signing secret (`whsec_...`) |
    | `ADMIN_EMAILS` | Seu e-mail de login no site (quem pode abrir `/admin`) |
+   | `BRAVE_API_KEY` | (Opcional, recomendado) Chave do Brave Search: o robô pesquisa na web inteira "imobiliária + cidade" e acha os sites sozinho |
 
 5. **Stripe → Developers → Webhooks → Add endpoint**
    - URL: `https://www.searchtosold.net/api/stripe/webhook`
