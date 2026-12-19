@@ -35,7 +35,9 @@ Stack: Next.js 15, Upstash Redis, Vercel Blob, Stripe, react-globe.gl.
 
 Não precisa cadastrar site nenhum. O robô acha as imobiliárias sozinho no mapa (OpenStreetMap) e lê os imóveis delas.
 
-Para ele rodar todo dia, falta só 1 coisa no GitHub: **Settings → Secrets and variables → Actions → New repository secret**, crie `KV_REST_API_URL` e `KV_REST_API_TOKEN` com os mesmos valores do Redis que estão na Vercel (Settings → Environment Variables). Para rodar na hora: **Actions → Crawl listings → Run workflow**.
+Ele roda **dentro da Vercel**, sem segredo nenhum para configurar: todo dia às 04:17 UTC (Vercel Cron, em `vercel.json`) ele começa, trabalha ~4 minutos por vez e se chama de novo, até 24 vezes por dia (`ROBOT_RUNS_PER_DAY`). Para ligar na hora, abra `https://www.searchtosold.net/api/cron/robot`.
+
+Opcional: o workflow do GitHub (`Crawl listings`) também funciona, se você criar os segredos `UPSTASH_REDIS_REST_URL` e `UPSTASH_REDIS_REST_TOKEN` no repositório.
 
 Em **/admin** (entre com o e-mail de `ADMIN_EMAILS`) você só acompanha: quantos imóveis, quantas imobiliárias, e pode acelerar uma cidade.
 
