@@ -4,7 +4,7 @@ import { discoverAround } from "@/lib/discover";
 import { geocodeCached } from "@/lib/geocode";
 import { redis } from "@/lib/redis";
 import { SEED_CITIES } from "@/lib/seed-cities";
-import { listSources } from "@/lib/sources";
+import { listSources, saveSource } from "@/lib/sources";
 import { purgeRentals } from "@/lib/properties";
 
 /**
@@ -39,6 +39,12 @@ async function work(self: URL, run: number) {
   let chain = false;
   try {
     if (run === 1) await purgeRentals().catch(() => 0); // once a day
+    // The robot learned to read prices written on the page: give the sites it had given up on another chance (once).
+    if (await r.set("migrate:visible-text", Date.now(), { nx: true })) {
+      for (const s of await listSources()) {
+        if (s.auto && !s.enabled && !/robots\.txt/.test(s.lastStatus)) await saveSource({ ...s, enabled: true, lastRunAt: "" }, s.id);
+      }
+    }
     // A few cities per run: find their agencies (each city again after 30 days).
     const start = ((run - 1) * 5) % SEED_CITIES.length;
     for (const city of SEED_CITIES.slice(start, start + 5)) {

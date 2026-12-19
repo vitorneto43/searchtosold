@@ -237,6 +237,78 @@ const COUNTRY_CODES: Record<string, string> = {
 };
 const countryName = (v: string) => COUNTRY_CODES[v.toUpperCase()] ?? v;
 
+
+/* ---------- reading the visible page (most agency sites have no structured data) ---------- */
+
+const COUNTRY_CURRENCY: Record<string, string> = {
+  Brazil: "BRL", Portugal: "EUR", Spain: "EUR", France: "EUR", Italy: "EUR", Germany: "EUR", Netherlands: "EUR", Ireland: "EUR",
+  "United States": "USD", "United Kingdom": "GBP", "United Arab Emirates": "AED", Argentina: "ARS", Uruguay: "UYU", Chile: "CLP",
+  Mexico: "MXN", Colombia: "COP", Canada: "CAD", Australia: "AUD", Switzerland: "CHF", Paraguay: "USD",
+};
+const SYMBOLS: [RegExp, string][] = [[/^R\$$/i, "BRL"], [/^US\$|^USD$/i, "USD"], [/^€$|^EUR$/i, "EUR"], [/^£$|^GBP$/i, "GBP"], [/^BRL$/i, "BRL"], [/^AED$/i, "AED"], [/^\$$/, ""]];
+
+/** "390.000,00" / "390,000" / "390 000" / "1.250.000" -> number */
+export function parseAmount(raw: string): number | null {
+  let t = raw.replace(/[\s\u00a0]/g, "");
+  t = t.replace(/[.,](\d{2})$/, (m, d) => "#" + d); // decimals
+  t = t.replace(/[.,]/g, "").replace("#", ".");
+  const n = Number(t);
+  return Number.isFinite(n) ? n : null;
+}
+
+/** Text of the page without scripts, menus and footers, with the h1 position. */
+function visibleText(html: string): string {
+  return stripTags(
+    html
+      .replace(/<(script|style|noscript|svg|template)[\s\S]*?<\/\1>/gi, " ")
+      .replace(/<(nav|footer|header)\b[\s\S]*?<\/\1>/gi, " "),
+  );
+}
+
+const PRICE_RE = /(R\$|US\$|USD|EUR|BRL|GBP|AED|€|£|\$)\s?(\d{1,3}(?:[.,\s\u00a0]\d{3})+(?:[.,]\d{2})?|\d{4,10}(?:[.,]\d{2})?)|(\d{1,3}(?:[.,\s\u00a0]\d{3})+|\d{4,10})(?:[.,]\d{2})?\s?(€|EUR|£)/gi;
+const NOT_PRICE_BEFORE = /(condom[ií]nio|iptu|taxa|comunidad|ibi|cuota|seguro|entrada|parcela|fee|tax|hoa|aluguel|alquiler|rent|desde|a partir)\W*$/i;
+const PER_MONTH_AFTER = /^\s*(\/\s*(m[eê]s|mes|month|mo)\b|al mes|por m[eê]s|mensais|mensual|per month|pcm)/i;
+
+export function readVisible(html: string, url: string, fallbackCurrency: string) {
+  const text = visibleText(html);
+  const h1 = stripTags(html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i)?.[1] ?? "");
+  // Prices on the page: a listing page has one main price (lists and home pages have many).
+  const prices: { value: number; currency: string; at: number; monthly: boolean }[] = [];
+  for (const m of text.matchAll(PRICE_RE)) {
+    const sym = m[1] ?? m[4] ?? "";
+    const value = parseAmount(m[2] ?? m[3] ?? "");
+    if (value === null || value < 1000) continue;
+    const before = text.slice(Math.max(0, m.index! - 25), m.index);
+    if (NOT_PRICE_BEFORE.test(before)) continue;
+    const after = text.slice(m.index! + m[0].length, m.index! + m[0].length + 20);
+    let currency = SYMBOLS.find(([re]) => re.test(sym.trim()))?.[1] ?? "";
+    currency ||= fallbackCurrency;
+    prices.push({ value, currency, at: m.index!, monthly: PER_MONTH_AFTER.test(after) });
+  }
+  const distinct = new Set(prices.map((p) => p.value));
+  const h1At = h1 ? text.indexOf(h1.slice(0, 40)) : -1;
+  // The main price: the first one after the title (or the first on the page).
+  const main = prices.find((p) => p.at >= h1At) ?? prices[0];
+  const num = (re: RegExp) => {
+    const m = text.match(re);
+    return m ? Number(m[1]) : null;
+  };
+  const bedrooms = num(/\b(\d{1,2})\s*(?:quartos?|dormit[oó]rios?|dorms?\.?|su[ií]tes?|habitaci[oó]n(?:es)?|hab\.|dormitorios?|bedrooms?|beds?|chambres?|camere|zimmer|slaapkamers?)\b/i);
+  const areaM = text.match(/\b(\d{2,5}(?:[.,]\d{1,2})?)\s*(?:m²|m2|mts2|metros quadrados|metros cuadrados)/i);
+  const area = areaM ? Math.round(Number(areaM[1].replace(",", "."))) : null;
+  // Photos: big pictures of the page (logos, icons and banners skipped).
+  const imgs: string[] = [];
+  for (const m of html.matchAll(/<(?:img|source)\b[^>]*?(?:data-src|data-lazy-src|data-original|src|srcset)\s*=\s*["']([^"'\s]+)/gi)) {
+    const u = decodeEntities(m[1]);
+    if (!/\.(jpe?g|webp|png)(\?|$)/i.test(u) || /logo|icon|avatar|sprite|banner|placeholder|loading|whats|flag|selo|marca|thumb_?\d{2}x/i.test(u)) continue;
+    try {
+      imgs.push(new URL(u, url).toString());
+    } catch {}
+    if (imgs.length >= 15) break;
+  }
+  return { text, h1, main, manyPrices: distinct.size > 6, bedrooms, area, imgs };
+}
+
 export interface Extracted {
   input: Omit<PropertyInput, "lat" | "lng">;
   contact: Contact;
@@ -350,7 +422,24 @@ export function extractListing(html: string, url: string, src: Pick<Source, "cit
 
   city ||= src.city;
   country = countryName(country || src.country);
-  currency = (currency || src.currency || "").toUpperCase();
+  // No price in structured data: read it from the visible page, like a person would.
+  let visibleMonthly = false;
+  if (!price) {
+    const v = readVisible(html, url, (currency || src.currency || COUNTRY_CURRENCY[country] || "").toUpperCase());
+    const path = new URL(url).pathname;
+    // A single property's page: an id or a long name in the address (not a list or the home page).
+    const looksLikeListing = LISTING_HINT.test(path) && (/\d{3,}/.test(path) || path.split("/").some((seg) => seg.length > 25));
+    if (!v.main || !looksLikeListing || (v.manyPrices && !v.h1)) return null;
+    price = v.main.value;
+    currency = v.main.currency;
+    visibleMonthly = v.main.monthly;
+    if (v.h1.length >= 5) title = v.h1;
+    bedrooms ??= v.bedrooms;
+    area ??= v.area;
+    imgs = [...imgs, ...v.imgs];
+  }
+  if (visibleMonthly) return null;
+  currency = (currency || src.currency || COUNTRY_CURRENCY[country] || "").toUpperCase();
   if (currency === "R$") currency = "BRL";
   if (currency === "€") currency = "EUR";
   if (currency === "$") currency = "USD";
@@ -410,7 +499,7 @@ async function workingImages(urls: string[], referer: string): Promise<string[]>
 /* ---------------- discovery ---------------- */
 
 const LISTING_HINT =
-  /im[oó]ve(l|is)|imovel|property|properties|listing|propriedade|for-sale|venda|comprar|detalhe|anuncio|casa|apartamento|apartment|house|villa|terreno|real-estate|realestate|inmueble|immobil|expose|homedetails|\/\d{4,}/i;
+  /im[oó]ve(l|is)|inmueble|piso|vivienda|chalet|ficha|propiedad|ref-?\d|imovel|property|properties|listing|propriedade|for-sale|venda|comprar|detalhe|anuncio|casa|apartamento|apartment|house|villa|terreno|real-estate|realestate|inmueble|immobil|expose|homedetails|\/\d{4,}/i;
 const SKIP = /\.(jpe?g|png|gif|webp|svg|pdf|zip|mp4|css|js|ico)(\?|$)|\/(login|cadastro|signup|register|cart|checkout|contato|contact|blog|wp-admin|wp-json|feed|tag|author)\b/i;
 
 async function sitemapUrls(sitemaps: string[], host: string, robots: Robots, limit: number, delay: number): Promise<string[]> {

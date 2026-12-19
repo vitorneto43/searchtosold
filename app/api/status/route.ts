@@ -1,10 +1,12 @@
 import { redis } from "@/lib/redis";
-import { listSources } from "@/lib/sources";
+import { hostOf, listSources } from "@/lib/sources";
+import { agenciesNear } from "@/lib/discover";
+import { extractLinks, extractListing, fetchText } from "@/lib/crawler";
 import { type Property } from "@/lib/properties";
-import { geocodeCached, OSM_HEADERS } from "@/lib/geocode";
+import { geocodeCached } from "@/lib/geocode";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 30;
+export const maxDuration = 60;
 
 /** Public, read-only robot status: counts only (no personal data). ?near=Recife,Brazil lists the agency sites around a place. */
 export async function GET(req: Request) {
@@ -31,7 +33,7 @@ export async function GET(req: Request) {
   let around: unknown = undefined;
   if (near) {
     const place = await geocodeCached(near).catch(() => null);
-    const cell = place ? await r.get(`discover:${place.lat.toFixed(1)}:${place.lng.toFixed(1)}`) : null;
+    const cell = place ? await r.get(`discover2:${place.lat.toFixed(1)}:${place.lng.toFixed(1)}`) : null;
     around = {
       place,
       discoveredAt: cell ? new Date(Number(cell)).toISOString() : null,
@@ -41,20 +43,24 @@ export async function GET(req: Request) {
     };
   }
   let osm: unknown = undefined;
-  if (near && new URL(req.url).searchParams.get("osm")) {
+  const sp = new URL(req.url).searchParams;
+  if (near && sp.get("osm")) {
     const place = await geocodeCached(near).catch(() => null);
     if (place) {
-      const a = `(around:30000,${place.lat},${place.lng})`;
-      const q = `[out:json][timeout:25];(nwr["office"="estate_agent"]${a};nwr["shop"="estate_agent"]${a};nwr["name"~"imobili|im[oó]veis|inmobiliaria|realty|real estate|immobili",i]${a};);out tags 500;`;
-      try {
-        const res = await fetch(process.env.OVERPASS_URL || "https://overpass-api.de/api/interpreter", {
-          method: "POST", headers: { ...OSM_HEADERS, "Content-Type": "application/x-www-form-urlencoded" },
-          body: "data=" + encodeURIComponent(q), signal: AbortSignal.timeout(28_000),
-        });
-        const d = (await res.json()) as { elements?: { tags?: Record<string, string> }[] };
-        const els = d.elements ?? [];
-        osm = { status: res.status, total: els.length, withWebsite: els.filter((e) => e.tags?.website || e.tags?.["contact:website"]).map((e) => e.tags?.website || e.tags?.["contact:website"]) };
-      } catch (e) { osm = { error: String(e) }; }
+      const t = Date.now();
+      osm = await agenciesNear(place).then((f) => ({ ms: Date.now() - t, found: f.map((x) => x.website) })).catch((e) => ({ error: String(e) }));
+    }
+  }
+  // ?test=<page of a known agency site>: shows what the robot reads from it.
+  let test: unknown = undefined;
+  const testUrl = sp.get("test");
+  if (testUrl) {
+    const src = sources.find((x) => hostOf(x.startUrl) === hostOf(testUrl));
+    if (!src) test = { error: "not a known agency site" };
+    else {
+      const page = await fetchText(testUrl);
+      const ex = page?.text ? extractListing(page.text, page.finalUrl, src) : null;
+      test = { status: page?.status, listing: ex?.input ?? null, links: page?.text ? extractLinks(page.text, page.finalUrl).slice(0, 80) : [] };
     }
   }
   const top = Object.entries(byCity).sort((a, b) => b[1] - a[1]).slice(0, 40);
@@ -67,6 +73,7 @@ export async function GET(req: Request) {
     robot: { runsToday: await r.get(`robot:runs:${new Date().toISOString().slice(0, 10)}`), running: !!(await r.get("robot:running")) },
     around,
     osm,
+    test,
     allSources: sources.map((x) => [x.startUrl, x.city, x.lastStatus, x.listings]),
   });
 }
