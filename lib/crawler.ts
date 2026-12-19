@@ -422,7 +422,10 @@ export function extractListing(html: string, url: string, src: Pick<Source, "cit
 
   // The page does not say its city: it must at least mention the agency's city (portals list many cities).
   const fold = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-  if (!city && src.city && !fold(visibleText(html)).includes(fold(src.city.split(/[,/]/)[0].trim()))) return null;
+  // (The start of the name is enough, so Lisbon/Lisboa or Sevilla/Seville both match.)
+  const cityName = fold(src.city.split(/[,/]/)[0].trim());
+  const cityStem = cityName.length > 5 ? cityName.slice(0, cityName.length - 1) : cityName;
+  if (!city && cityName && !fold(visibleText(html)).includes(cityStem)) return null;
   city ||= src.city;
   country = countryName(country || src.country);
   // No price in structured data: read it from the visible page, like a person would.

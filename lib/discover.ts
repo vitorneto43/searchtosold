@@ -124,7 +124,7 @@ export const webSearchConfigured = () => !!process.env.BRAVE_API_KEY;
 /** Agency websites found by searching the web for the city (needs BRAVE_API_KEY). */
 export async function agenciesFromWeb(place: Place): Promise<FoundAgency[]> {
   const key = process.env.BRAVE_API_KEY;
-  const city = place.city ?? "";
+  const city = place.localCity || place.city || "";
   if (!key || !city) return [];
   const country = place.country ?? "";
   const out: FoundAgency[] = [];

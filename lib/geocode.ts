@@ -3,6 +3,8 @@ export interface Place {
   lng: number;
   city?: string;
   country?: string;
+  /** The city's own name in the local language (Lisboa, München), when known. */
+  localCity?: string;
 }
 
 const NOMINATIM = process.env.NOMINATIM_URL || "https://nominatim.openstreetmap.org";
@@ -23,10 +25,10 @@ export async function geocode(parts: string[]): Promise<Place | null> {
   for (const q of attempts) {
     try {
       await nominatimTurn();
-      const url = `${NOMINATIM}/search?format=json&limit=1&addressdetails=1&q=${encodeURIComponent(q)}`;
+      const url = `${NOMINATIM}/search?format=json&limit=1&addressdetails=1&namedetails=1&q=${encodeURIComponent(q)}`;
       const res = await fetch(url, { headers: OSM_HEADERS, signal: AbortSignal.timeout(8000) });
       if (!res.ok) continue;
-      const data = (await res.json()) as { lat: string; lon: string; address?: Record<string, string> }[];
+      const data = (await res.json()) as { lat: string; lon: string; address?: Record<string, string>; namedetails?: Record<string, string> }[];
       const hit = data[0];
       if (hit) {
         const a = hit.address ?? {};
@@ -35,6 +37,7 @@ export async function geocode(parts: string[]): Promise<Place | null> {
           lng: Number(hit.lon),
           city: a.city || a.town || a.village || a.municipality || a.county || "",
           country: a.country || "",
+          localCity: hit.namedetails?.name || "",
         };
       }
     } catch {
@@ -49,7 +52,7 @@ export async function geocodeCached(q: string): Promise<Place | null> {
   const query = q.trim().toLowerCase().slice(0, 200);
   if (!query) return null;
   const { redis } = await import("./redis");
-  const k = `geo:${query}`;
+  const k = `geo2:${query}`;
   const hit = await redis().get<Place | { none: true }>(k);
   if (hit) return "none" in hit ? null : hit;
   const point = await geocode([query]);

@@ -71,7 +71,7 @@ export async function GET(req: Request) {
     topCities: Object.fromEntries(top),
     sources: sources.length,
     sourceStatus: statuses,
-    robot: { runsToday: await r.get(`robot:runs:${new Date().toISOString().slice(0, 10)}`), running: !!(await r.get("robot:running")) },
+    robot: { runsToday: await r.get(`robot:runs:${new Date().toISOString().slice(0, 10)}`), running: !!(await r.get("robot:running")), crawlLockTtl: await r.ttl("crawl:lock") },
     around,
     osm,
     test,
