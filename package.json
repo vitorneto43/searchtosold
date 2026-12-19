@@ -1,0 +1,41 @@
+{
+  "name": "searchtosold",
+  "version": "1.0.0",
+  "description": "Search to Sold: AI that finds properties for sale worldwide for investors",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vitorneto43/searchtosold.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/vitorneto43/searchtosold/issues"
+  },
+  "homepage": "https://github.com/vitorneto43/searchtosold#readme",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.23.0",
+    "@upstash/redis": "^1.41.1",
+    "bcryptjs": "^3.0.3",
+    "jose": "^6.3.1",
+    "next": "^15.5.31",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-globe.gl": "^2.38.0",
+    "stripe": "^23.4.0",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/bcryptjs": "^2.4.6",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/three": "^0.187.0",
+    "typescript": "^5.9.3"
+  },
+  "private": true
+}
