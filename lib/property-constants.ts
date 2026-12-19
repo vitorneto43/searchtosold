@@ -11,3 +11,8 @@ export function formatPrice(price: number, currency: string): string {
     return `${currency} ${price.toLocaleString("en-US")}`;
   }
 }
+
+/** Photo address: crawled listings go through our image route so the photo always loads. */
+export function photo(p: { id: string; url?: string; images: string[] }, i = 0): string {
+  return p.url ? `/api/img/${p.id}/${i}` : p.images[i];
+}

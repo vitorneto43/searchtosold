@@ -11,8 +11,8 @@ export interface Source {
   country: string; // used when a listing page gives no country
   currency: string; // used when a listing page gives no currency
   include: string; // optional: only URLs containing this text are opened
-  affiliate: string; // optional: link template, e.g. https://partner.com/track?u={url} or {url}?ref=sts
   maxPages: number;
+  auto: boolean; // found automatically on OpenStreetMap
   enabled: boolean;
   createdAt: string;
   lastRunAt: string;
@@ -22,7 +22,14 @@ export interface Source {
 
 const key = (id: string) => `source:${id}`;
 const ALL = "sources:all";
-const clicksKey = (id: string) => `clicks:${id}`;
+const hostKey = (host: string) => `source:host:${host}`;
+export const hostOf = (url: string) => {
+  try {
+    return new URL(url).host.replace(/^www\./, "").toLowerCase();
+  } catch {
+    return "";
+  }
+};
 
 export const isSourceId = (id: string) => id.startsWith("src_");
 
@@ -36,9 +43,9 @@ function fromHash(h: Record<string, unknown> | null): Source | null {
     country: String(h.country ?? ""),
     currency: String(h.currency ?? ""),
     include: String(h.include ?? ""),
-    affiliate: String(h.affiliate ?? ""),
     maxPages: Number(h.maxPages ?? 300) || 300,
     enabled: String(h.enabled ?? "true") !== "false",
+    auto: String(h.auto ?? "false") === "true",
     createdAt: String(h.createdAt ?? ""),
     lastRunAt: String(h.lastRunAt ?? ""),
     lastStatus: String(h.lastStatus ?? ""),
@@ -68,14 +75,10 @@ export function parseSource(body: Record<string, unknown>): { data?: Partial<Sou
   }
   if (!/^https?:$/.test(url.protocol)) return { error: "The address must start with http:// or https://" };
   if (!name) return { error: "Enter the agency or website name." };
-  const affiliate = str("affiliate", 500);
-  if (affiliate && !/^https?:\/\//.test(affiliate.replace("{url}", "https://x"))) {
-    return { error: "The affiliate link must start with https:// or {url}." };
-  }
   const maxPages = Math.min(2000, Math.max(10, Number(body.maxPages) || 300));
   return {
     data: {
-      name, startUrl: url.toString(), affiliate, maxPages,
+      name, startUrl: url.toString(), maxPages,
       city: str("city", 80), country: str("country", 80),
       currency: str("currency", 3).toUpperCase(), include: str("include", 100),
       enabled: body.enabled !== false,
@@ -94,6 +97,8 @@ export async function saveSource(data: Partial<Source>, id?: string): Promise<So
   for (const [k, v] of Object.entries(data)) if (v !== undefined) record[k] = String(v);
   await r.hset(key(sid), record);
   await r.sadd(ALL, sid);
+  const host = hostOf(record.startUrl ?? existing?.startUrl ?? "");
+  if (host) await r.set(hostKey(host), sid);
   return (await getSource(sid))!;
 }
 
@@ -103,8 +108,15 @@ export async function setSourceStatus(id: string, status: Partial<Pick<Source, "
   await redis().hset(key(id), record);
 }
 
+/** The source already registered for this website, if any. */
+export async function sourceIdForHost(host: string): Promise<string | null> {
+  return (await redis().get<string>(hostKey(host))) ?? null;
+}
+
 export async function deleteSourceRecord(id: string) {
-  await redis().del(key(id), clicksKey(id));
+  const src = await getSource(id);
+  if (src) await redis().del(hostKey(hostOf(src.startUrl)));
+  await redis().del(key(id));
   await redis().srem(ALL, id);
 }
 
@@ -114,28 +126,4 @@ export function sourceAgency(s: Source): Agency {
     website = new URL(s.startUrl).origin;
   } catch {}
   return { id: s.id, name: s.name, city: s.city, country: s.country, website };
-}
-
-/** The link investors follow: the original listing, wrapped in the source's affiliate template. */
-export function affiliateLink(s: Source | null, listingUrl: string): string {
-  const tpl = s?.affiliate?.trim();
-  if (!tpl) return listingUrl;
-  if (tpl.includes("{url}")) {
-    const encoded = !tpl.startsWith("{url}");
-    return tpl.replace("{url}", encoded ? encodeURIComponent(listingUrl) : listingUrl);
-  }
-  // A bare query string like "ref=sts" is added to the listing URL.
-  const u = new URL(listingUrl);
-  for (const [k, v] of new URLSearchParams(tpl.replace(/^[?&]/, ""))) u.searchParams.set(k, v);
-  return u.toString();
-}
-
-export async function countClick(id: string) {
-  await redis().incr(clicksKey(id));
-}
-
-export async function clicksFor(ids: string[]): Promise<Record<string, number>> {
-  if (!ids.length) return {};
-  const vals = await redis().mget<(number | string | null)[]>(...ids.map(clicksKey));
-  return Object.fromEntries(ids.map((id, i) => [id, Number(vals[i] ?? 0) || 0]));
 }

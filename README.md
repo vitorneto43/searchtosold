@@ -2,8 +2,7 @@
 
 Properties for sale all over the world, listed by real-estate agencies, shown with photos, price and location on a rotating 3D globe.
 
-- **Crawler:** every day a robot (GitHub Actions) reads the real-estate websites added in `/admin` and brings in their listings: photos, price, location and the link to the original page. It follows each site's robots.txt and identifies itself as `SearchToSoldBot`. Photos stay on the agency's site (only the link is stored).
-- **Affiliate links:** every "View listing" click goes through `/go/<id>`, which adds the source's affiliate link and counts the click.
+- **Automatic robot:** it finds real-estate agencies on OpenStreetMap (free) and reads the listings on their websites: photos, price, location. Every day it covers 50 big cities, and when someone searches a place with few results it goes there on the spot. It follows each site's robots.txt, skips big portals that forbid robots, and only keeps listings whose photo really opens.
 - **Agencies** can also sign up for free and upload properties themselves.
 - **Investors** search by city, country, type, max price and bedrooms. Results appear on the globe, with similar properties when there are few exact matches.
 - 3 free searches per investor, then **Pro at US$ 5/month** (Stripe).
@@ -32,15 +31,12 @@ Stack: Next.js 15, Upstash Redis, Vercel Blob, Stripe, react-globe.gl.
 7. **Domínio:** no projeto antigo, remova `searchtosold.net` e `www.searchtosold.net` (Settings → Domains); no projeto novo, adicione os dois. Depois apague o projeto antigo.
 8. Redeploy depois de criar as variáveis.
 
-## Robô de imóveis (crawler)
+## Robô de imóveis (automático)
 
-1. No site, entre com o e-mail de `ADMIN_EMAILS` e abra **/admin**.
-2. Adicione o site de cada imobiliária (nome + endereço). Se o anúncio não diz cidade/país, preencha a cidade e o país padrão.
-3. Clique em **Testar agora**: lê até 25 páginas em menos de 1 minuto e mostra o resultado.
-4. Para a leitura diária completa: GitHub → repositório → **Settings → Secrets and variables → Actions → New repository secret**, crie `KV_REST_API_URL` e `KV_REST_API_TOKEN` com os mesmos valores do Redis que estão na Vercel (Settings → Environment Variables). O workflow `Crawl listings` roda todo dia às 04:17 UTC; para rodar na hora: **Actions → Crawl listings → Run workflow**.
+Não precisa cadastrar site nenhum. O robô acha as imobiliárias sozinho no mapa (OpenStreetMap) e lê os imóveis delas.
 
-O robô lê os dados estruturados (schema.org / Open Graph) que a maioria dos sites de imobiliária publica para o Google. Sites que bloqueiam robôs no robots.txt são pulados, e a tela de admin avisa. Imóveis que somem do site por 30 dias são removidos.
+Para ele rodar todo dia, falta só 1 coisa no GitHub: **Settings → Secrets and variables → Actions → New repository secret**, crie `KV_REST_API_URL` e `KV_REST_API_TOKEN` com os mesmos valores do Redis que estão na Vercel (Settings → Environment Variables). Para rodar na hora: **Actions → Crawl listings → Run workflow**.
 
-**Afiliado:** no campo "Link de afiliado" use `{url}` onde entra o link do anúncio (ex.: `https://parceiro.com/track?id=123&u={url}`) ou só o parâmetro (ex.: `ref=searchtosold`). Os cliques aparecem no admin.
+Em **/admin** (entre com o e-mail de `ADMIN_EMAILS`) você só acompanha: quantos imóveis, quantas imobiliárias, e pode acelerar uma cidade.
 
 O preço (US$ 5/mês) é criado direto no checkout; não precisa criar produto no Stripe.

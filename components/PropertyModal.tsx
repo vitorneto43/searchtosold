@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { formatPrice, typeLabel } from "@/lib/property-constants";
+import { formatPrice, photo, typeLabel } from "@/lib/property-constants";
 import type { PropertyWithAgency } from "./types";
 
 export default function PropertyModal({ p, onClose }: { p: PropertyWithAgency; onClose: () => void }) {
@@ -14,7 +14,7 @@ export default function PropertyModal({ p, onClose }: { p: PropertyWithAgency; o
         <button type="button" className="modal-x" onClick={onClose} aria-label="Close">×</button>
         {n > 0 && (
           <div className="gallery">
-            <img src={p.images[i]} alt={`${p.title} photo ${i + 1}`} referrerPolicy="no-referrer" />
+            <img src={photo(p, i)} alt={`${p.title} photo ${i + 1}`} />
             {n > 1 && (
               <>
                 <button className="gal-btn left" onClick={() => setI((i - 1 + n) % n)} aria-label="Previous photo">‹</button>
@@ -27,7 +27,7 @@ export default function PropertyModal({ p, onClose }: { p: PropertyWithAgency; o
         {n > 1 && (
           <div className="thumbs">
             {p.images.map((src, k) => (
-              <img key={src} src={src} alt="" referrerPolicy="no-referrer" className={k === i ? "on" : ""} onClick={() => setI(k)} />
+              <img key={src} src={photo(p, k)} alt="" className={k === i ? "on" : ""} onClick={() => setI(k)} />
             ))}
           </div>
         )}
@@ -41,9 +41,9 @@ export default function PropertyModal({ p, onClose }: { p: PropertyWithAgency; o
         </div>
         {p.description && <p className="desc">{p.description}</p>}
         {p.url && (
-          <a className="btn primary" href={`/go/${p.id}`} target="_blank" rel="noopener sponsored">
-            See the full listing on {p.agency.website ? new URL(p.agency.website).host.replace(/^www\./, "") : "the agency site"} ↗
-          </a>
+          <p className="muted small">
+            Source: <a href={p.url} target="_blank" rel="noopener noreferrer nofollow">{new URL(p.url).host.replace(/^www\./, "")}</a>
+          </p>
         )}
         <div className="agency-box">
           <div>

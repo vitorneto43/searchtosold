@@ -4,85 +4,67 @@ import { useCallback, useEffect, useState } from "react";
 import AuthModal from "@/components/AuthModal";
 import Nav from "@/components/Nav";
 import { useAccount } from "@/components/useAccount";
-import { CURRENCIES } from "@/lib/property-constants";
 import type { Source } from "@/lib/sources";
-
-type Row = Source & { clicks: number };
-const EMPTY = { name: "", startUrl: "", city: "", country: "", currency: "", include: "", affiliate: "", maxPages: "300" };
 
 export default function Admin() {
   const acc = useAccount();
   const { user } = acc;
-  const [rows, setRows] = useState<Row[]>([]);
-  const [form, setForm] = useState(EMPTY);
-  const [editing, setEditing] = useState<string | null>(null);
+  const [rows, setRows] = useState<Source[]>([]);
+  const [city, setCity] = useState("");
+  const [site, setSite] = useState({ name: "", startUrl: "", country: "" });
   const [busy, setBusy] = useState("");
   const [msg, setMsg] = useState("");
+  const [filter, setFilter] = useState<"with" | "all">("with");
 
   const load = useCallback(async () => {
-    const res = await fetch("/api/admin/sources", { cache: "no-store" });
-    const d = await res.json().catch(() => ({}));
+    const d = await fetch("/api/admin/sources", { cache: "no-store" }).then((r) => r.json()).catch(() => ({}));
     setRows(d.sources ?? []);
   }, []);
-
   useEffect(() => {
     if (user?.admin) load();
   }, [user, load]);
 
-  const set = (k: keyof typeof EMPTY) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
-    setForm((f) => ({ ...f, [k]: e.target.value }));
-
-  async function save(e: React.FormEvent) {
-    e.preventDefault();
-    setBusy("save");
-    setMsg("");
-    const res = await fetch(editing ? `/api/admin/sources/${editing}` : "/api/admin/sources", {
-      method: editing ? "PUT" : "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ ...form, maxPages: Number(form.maxPages) }),
-    });
+  async function call(url: string, body?: unknown, method = "POST") {
+    const res = await fetch(url, { method, headers: { "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
     const d = await res.json().catch(() => ({}));
+    return { ok: res.ok, d };
+  }
+
+  async function discover(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy("discover");
+    setMsg(`Procurando imobiliárias em ${city}…`);
+    const { ok, d } = await call("/api/admin/discover", { city });
     setBusy("");
-    if (!res.ok) return setMsg(d.error ?? "Não foi possível salvar.");
-    setForm(EMPTY);
-    setEditing(null);
-    setMsg(editing ? "Site atualizado." : "Site adicionado. Clique em “Testar agora” para buscar os primeiros imóveis.");
+    setMsg(ok ? `${city}: ${d.found} imobiliárias com site encontradas, ${d.added} novas. O robô vai ler os sites delas.` : d.error);
     load();
   }
 
-  function edit(r: Row) {
-    setEditing(r.id);
-    setForm({
-      name: r.name, startUrl: r.startUrl, city: r.city, country: r.country, currency: r.currency,
-      include: r.include, affiliate: r.affiliate, maxPages: String(r.maxPages),
-    });
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  }
-
-  async function toggle(r: Row) {
-    await fetch(`/api/admin/sources/${r.id}`, {
-      method: "PUT",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ ...r, enabled: !r.enabled }),
-    });
+  async function addSite(e: React.FormEvent) {
+    e.preventDefault();
+    const { ok, d } = await call("/api/admin/sources", { ...site, maxPages: 300 });
+    setMsg(ok ? "Site adicionado." : d.error);
+    if (ok) setSite({ name: "", startUrl: "", country: "" });
     load();
   }
 
-  async function remove(r: Row) {
-    if (!confirm(`Remover "${r.name}" e todos os ${r.listings} imóveis dele?`)) return;
-    await fetch(`/api/admin/sources/${r.id}`, { method: "DELETE" });
-    load();
-  }
-
-  async function crawl(r: Row) {
+  async function crawl(r: Source) {
     setBusy(r.id);
     setMsg(`Lendo ${r.name}… (até 1 minuto)`);
-    const res = await fetch(`/api/admin/sources/${r.id}/crawl`, { method: "POST" });
-    const d = await res.json().catch(() => ({}));
+    const { ok, d } = await call(`/api/admin/sources/${r.id}/crawl`);
     setBusy("");
-    setMsg(res.ok ? `${r.name}: ${d.result?.status}` : d.error ?? "O teste falhou.");
+    setMsg(ok ? `${r.name}: ${d.result?.status}` : d.error ?? "Falhou.");
     load();
   }
+
+  async function remove(r: Source) {
+    if (!confirm(`Remover "${r.name}" e os ${r.listings} imóveis dele?`)) return;
+    await call(`/api/admin/sources/${r.id}`, undefined, "DELETE");
+    load();
+  }
+
+  const total = rows.reduce((a, r) => a + r.listings, 0);
+  const shown = (filter === "with" ? rows.filter((r) => r.listings > 0) : rows).sort((a, b) => b.listings - a.listings).slice(0, 300);
 
   return (
     <div className="page">
@@ -91,7 +73,7 @@ export default function Admin() {
         {acc.checked && !user?.admin && (
           <div className="empty">
             <h1>Área restrita</h1>
-            <p className="muted">Entre com um e-mail que esteja em ADMIN_EMAILS na Vercel.</p>
+            <p className="muted">Entre com o e-mail que está em ADMIN_EMAILS na Vercel.</p>
             {!user && <button className="btn primary" onClick={() => acc.setShowAuth(true)}>Entrar</button>}
           </div>
         )}
@@ -100,88 +82,61 @@ export default function Admin() {
           <>
             <div className="dash-head">
               <div>
-                <h1>Sites de imobiliárias</h1>
+                <h1>Robô de imóveis</h1>
                 <p className="muted">
-                  O robô lê esses sites todo dia (GitHub Actions) e traz os imóveis com foto, preço e localização. Ele respeita o robots.txt de cada site.
+                  Tudo automático: o robô acha as imobiliárias no mapa (OpenStreetMap) e lê os imóveis dos sites delas todo dia.
+                  Quando alguém pesquisa uma cidade com poucos imóveis, ele vai buscar lá na hora.
                 </p>
               </div>
             </div>
 
-            <form className="pform" onSubmit={save}>
-              <h2>{editing ? "Editar site" : "Adicionar site"}</h2>
+            <div className="stats">
+              <div><b>{total}</b><span>imóveis</span></div>
+              <div><b>{rows.filter((r) => r.listings > 0).length}</b><span>imobiliárias com imóveis</span></div>
+              <div><b>{rows.filter((r) => r.enabled && !r.lastRunAt).length}</b><span>na fila para ler</span></div>
+              <div><b>{rows.length}</b><span>sites encontrados</span></div>
+            </div>
+
+            <form className="pform" onSubmit={discover}>
+              <h2>Quer acelerar uma cidade? <span className="muted small">(opcional)</span></h2>
               <div className="row2">
-                <div>
-                  <label>Nome da imobiliária*</label>
-                  <input value={form.name} onChange={set("name")} placeholder="Ex.: Imobiliária Exemplo" required />
-                </div>
-                <div>
-                  <label>Endereço do site*</label>
-                  <input value={form.startUrl} onChange={set("startUrl")} placeholder="https://www.imobiliaria.com.br/imoveis" required />
-                </div>
-              </div>
-              <div className="row3">
-                <div>
-                  <label>Cidade padrão</label>
-                  <input value={form.city} onChange={set("city")} placeholder="Se o anúncio não disser" />
-                </div>
-                <div>
-                  <label>País padrão</label>
-                  <input value={form.country} onChange={set("country")} placeholder="Ex.: Brazil" />
-                </div>
-                <div>
-                  <label>Moeda padrão</label>
-                  <select value={form.currency} onChange={set("currency")}>
-                    <option value="">Do anúncio</option>
-                    {CURRENCIES.map((c) => <option key={c}>{c}</option>)}
-                  </select>
-                </div>
-              </div>
-              <div className="row2">
-                <div>
-                  <label>Só links que contêm <span className="muted">(opcional)</span></label>
-                  <input value={form.include} onChange={set("include")} placeholder="Ex.: /imovel/" />
-                </div>
-                <div>
-                  <label>Máximo de páginas por dia</label>
-                  <input type="number" min={10} max={2000} value={form.maxPages} onChange={set("maxPages")} />
-                </div>
-              </div>
-              <label>Link de afiliado <span className="muted">(opcional)</span></label>
-              <input
-                value={form.affiliate}
-                onChange={set("affiliate")}
-                placeholder="https://parceiro.com/track?id=123&u={url}   ou   {url}?ref=searchtosold   ou   ref=searchtosold"
-              />
-              <p className="muted small">
-                {"{url}"} é trocado pelo link do anúncio. Cada clique em “View listing” passa por esse link e é contado aqui.
-              </p>
-              <div className="actions">
-                <button className="btn primary" disabled={busy === "save"}>{editing ? "Salvar" : "Adicionar"}</button>
-                {editing && <button type="button" className="btn" onClick={() => { setEditing(null); setForm(EMPTY); }}>Cancelar</button>}
+                <input value={city} onChange={(e) => setCity(e.target.value)} placeholder="Ex.: Recife, Brasil" required />
+                <button className="btn primary" disabled={busy === "discover"}>{busy === "discover" ? "Procurando…" : "Achar imobiliárias"}</button>
               </div>
             </form>
 
+            <details className="pform">
+              <summary>Adicionar um site na mão (opcional)</summary>
+              <form onSubmit={addSite} className="row3" style={{ marginTop: 12 }}>
+                <input value={site.name} onChange={(e) => setSite({ ...site, name: e.target.value })} placeholder="Nome" required />
+                <input value={site.startUrl} onChange={(e) => setSite({ ...site, startUrl: e.target.value })} placeholder="https://site.com.br" required />
+                <input value={site.country} onChange={(e) => setSite({ ...site, country: e.target.value })} placeholder="País (ex.: Brazil)" />
+                <button className="btn">Adicionar</button>
+              </form>
+            </details>
+
             {msg && <p className="notice">{msg}</p>}
 
+            <div className="tabs" style={{ maxWidth: 420 }}>
+              <button className={filter === "with" ? "on" : ""} onClick={() => setFilter("with")}>Com imóveis</button>
+              <button className={filter === "all" ? "on" : ""} onClick={() => setFilter("all")}>Todos os sites</button>
+            </div>
+
             <div className="dash-list">
-              {rows.length === 0 && <p className="muted">Nenhum site ainda. Adicione o primeiro acima.</p>}
-              {rows.map((r) => (
+              {shown.length === 0 && <p className="muted">Nada ainda. O robô roda todo dia; você também pode acelerar uma cidade acima.</p>}
+              {shown.map((r) => (
                 <div key={r.id} className="dash-item">
                   <div className="dash-info">
-                    <b>{r.name} {!r.enabled && <span className="muted small">(pausado)</span>}</b>
+                    <b>
+                      {r.name} {!r.enabled && <span className="muted small">(desligado: sem imóveis legíveis)</span>}
+                    </b>
                     <a className="muted small" href={r.startUrl} target="_blank" rel="noopener noreferrer">{r.startUrl}</a>
-                    <span className="small">
-                      🏠 {r.listings} imóveis · 🔗 {r.clicks} cliques{r.affiliate ? " · afiliado ✓" : ""}
+                    <span className="small">🏠 {r.listings} imóveis · {[r.city, r.country].filter(Boolean).join(", ")}</span>
+                    <span className="muted small">
+                      {r.lastRunAt ? `Lido em ${new Date(r.lastRunAt).toLocaleString("pt-BR")}: ${r.lastStatus}` : "Ainda não lido"}
                     </span>
-                    {r.lastRunAt && (
-                      <span className="muted small">
-                        Última leitura {new Date(r.lastRunAt).toLocaleString("pt-BR")}: {r.lastStatus}
-                      </span>
-                    )}
                   </div>
-                  <button className="btn sm" disabled={!!busy} onClick={() => crawl(r)}>{busy === r.id ? "Lendo…" : "Testar agora"}</button>
-                  <button className="btn sm" onClick={() => edit(r)}>Editar</button>
-                  <button className="btn sm" onClick={() => toggle(r)}>{r.enabled ? "Pausar" : "Ativar"}</button>
+                  <button className="btn sm" disabled={!!busy} onClick={() => crawl(r)}>{busy === r.id ? "Lendo…" : "Ler agora"}</button>
                   <button className="btn sm danger" onClick={() => remove(r)}>Remover</button>
                 </div>
               ))}
@@ -189,12 +144,7 @@ export default function Admin() {
           </>
         )}
       </main>
-      {acc.showAuth && (
-        <AuthModal
-          onClose={() => acc.setShowAuth(false)}
-          onDone={(u) => { acc.setUser(u); acc.setShowAuth(false); }}
-        />
-      )}
+      {acc.showAuth && <AuthModal onClose={() => acc.setShowAuth(false)} onDone={(u) => { acc.setUser(u); acc.setShowAuth(false); }} />}
     </div>
   );
 }

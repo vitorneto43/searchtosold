@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Globe, { type GlobeMethods } from "react-globe.gl";
 import type { PropertyWithAgency } from "./types";
-import { formatPrice } from "@/lib/property-constants";
+import { formatPrice, photo } from "@/lib/property-constants";
 
 type Listing = PropertyWithAgency;
 
@@ -82,7 +82,7 @@ export default function GlobeView({
         pointColor={(p) => ((p as { i: number }).i === selected ? "#facc15" : "#22d3ee")}
         pointLabel={(p) => {
           const l = p as Listing;
-          const img = l.images[0] ? `<img src="${esc(l.images[0])}" alt="" />` : "";
+          const img = l.images[0] ? `<img src="${esc(photo(l))}" alt="" />` : "";
           return `<div class="globe-tip">${img}<b>${esc(l.title)}</b><br/>${esc(l.city)}, ${esc(l.country)}<br/>${esc(formatPrice(l.price, l.currency))}</div>`;
         }}
         onPointClick={(p) => onSelect((p as { i: number }).i)}

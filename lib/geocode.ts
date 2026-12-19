@@ -1,16 +1,32 @@
+export interface Place {
+  lat: number;
+  lng: number;
+  city?: string;
+  country?: string;
+}
+
+const NOMINATIM = process.env.NOMINATIM_URL || "https://nominatim.openstreetmap.org";
+export const OSM_HEADERS = { "User-Agent": "SearchToSold/1.0 (https://www.searchtosold.net)", "Accept-Language": "en" };
+
 /** Turns an address into coordinates with OpenStreetMap Nominatim (free, light use only). */
-export async function geocode(parts: string[]): Promise<{ lat: number; lng: number } | null> {
+export async function geocode(parts: string[]): Promise<Place | null> {
   const attempts = [parts, parts.slice(1)].map((p) => p.filter(Boolean).join(", ")).filter(Boolean);
   for (const q of attempts) {
     try {
-      const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q)}`;
-      const res = await fetch(url, {
-        headers: { "User-Agent": "SearchToSold/1.0 (https://www.searchtosold.net)", "Accept-Language": "en" },
-        signal: AbortSignal.timeout(8000),
-      });
+      const url = `${NOMINATIM}/search?format=json&limit=1&addressdetails=1&q=${encodeURIComponent(q)}`;
+      const res = await fetch(url, { headers: OSM_HEADERS, signal: AbortSignal.timeout(8000) });
       if (!res.ok) continue;
-      const data = (await res.json()) as { lat: string; lon: string }[];
-      if (data[0]) return { lat: Number(data[0].lat), lng: Number(data[0].lon) };
+      const data = (await res.json()) as { lat: string; lon: string; address?: Record<string, string> }[];
+      const hit = data[0];
+      if (hit) {
+        const a = hit.address ?? {};
+        return {
+          lat: Number(hit.lat),
+          lng: Number(hit.lon),
+          city: a.city || a.town || a.village || a.municipality || a.county || "",
+          country: a.country || "",
+        };
+      }
     } catch {
       // try the next, wider query
     }
@@ -19,12 +35,12 @@ export async function geocode(parts: string[]): Promise<{ lat: number; lng: numb
 }
 
 /** Same as geocode(), remembered in Redis for 60 days so each place is asked only once. */
-export async function geocodeCached(q: string): Promise<{ lat: number; lng: number } | null> {
+export async function geocodeCached(q: string): Promise<Place | null> {
   const query = q.trim().toLowerCase().slice(0, 200);
   if (!query) return null;
   const { redis } = await import("./redis");
   const k = `geo:${query}`;
-  const hit = await redis().get<{ lat: number; lng: number } | { none: true }>(k);
+  const hit = await redis().get<Place | { none: true }>(k);
   if (hit) return "none" in hit ? null : hit;
   const point = await geocode([query]);
   await redis().set(k, point ?? { none: true }, { ex: 60 * 60 * 24 * 60 });

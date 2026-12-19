@@ -152,3 +152,11 @@ select { appearance: auto; }
   .row3 { grid-template-columns: 1fr 1fr; }
   .dash-item { flex-wrap: wrap; }
 }
+
+.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 16px; }
+.stats div { background: var(--card); border: 1px solid var(--stroke); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; }
+.stats b { font-size: 1.6rem; color: var(--gold); }
+.stats span { color: var(--muted); font-size: .85rem; }
+details.pform summary { cursor: pointer; font-weight: 600; }
+.notice.collecting { margin: 12px 0 0; cursor: default; }
+@media (max-width: 700px) { .stats { grid-template-columns: 1fr 1fr; } }

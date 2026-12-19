@@ -1,13 +1,11 @@
 import { requireAdmin } from "@/lib/admin";
-import { clicksFor, listSources, parseSource, saveSource } from "@/lib/sources";
+import { listSources, parseSource, saveSource } from "@/lib/sources";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   if (!(await requireAdmin())) return Response.json({ error: "Admins only." }, { status: 403 });
-  const sources = await listSources();
-  const clicks = await clicksFor(sources.map((s) => s.id));
-  return Response.json({ sources: sources.map((s) => ({ ...s, clicks: clicks[s.id] ?? 0 })) });
+  return Response.json({ sources: await listSources() });
 }
 
 export async function POST(req: Request) {

@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import AuthModal from "@/components/AuthModal";
 import Nav from "@/components/Nav";
 import PropertyCard from "@/components/PropertyCard";
@@ -33,6 +33,8 @@ export default function Home() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [needsUpgrade, setNeedsUpgrade] = useState(false);
+  const [collecting, setCollecting] = useState(false);
+  const refreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [notice, setNotice] = useState("");
 
   useEffect(() => {
@@ -49,16 +51,22 @@ export default function Home() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function runSearch(q: string, who: PublicUser | null = user) {
+  const runSearchRef = useRef<((quiet: boolean) => void) | null>(null);
+  useEffect(() => () => { if (refreshTimer.current) clearTimeout(refreshTimer.current); }, []);
+
+  async function runSearch(q: string, who: PublicUser | null = user, quiet = false) {
     if (!who) {
       setAuthRole("investor");
       acc.setShowAuth(true);
       return;
     }
-    setLoading(true);
+    runSearchRef.current = (silent) => runSearch(q, who, silent);
+    if (!quiet) {
+      setLoading(true);
+      setSelected(null);
+    }
     setError("");
     setNeedsUpgrade(false);
-    setSelected(null);
     try {
       const res = await fetch("/api/search", {
         method: "POST",
@@ -74,6 +82,10 @@ export default function Home() {
       if (!res.ok) throw new Error(data.error);
       setResults(data.results);
       setSearched(true);
+      // The robot is collecting more listings around this place: show them a minute later (same search is free).
+      if (refreshTimer.current) clearTimeout(refreshTimer.current);
+      setCollecting(!!data.collecting && !quiet);
+      if (data.collecting && !quiet) refreshTimer.current = setTimeout(() => runSearchRef.current?.(true), 65_000);
       if (data.user) acc.setUser(data.user);
     } catch (err) {
       setError(err instanceof Error ? err.message : "The search failed. Please try again.");
@@ -170,6 +182,12 @@ export default function Home() {
           {searched && !loading && (
             <p className="muted small">
               {exact.length ? `${exact.length} propert${exact.length === 1 ? "y" : "ies"} found` : "No exact matches for this search."}
+            </p>
+          )}
+
+          {collecting && !loading && (
+            <p className="notice collecting">
+              🤖 We are collecting more properties from agencies in this area right now. New results show up here in about a minute.
             </p>
           )}
 

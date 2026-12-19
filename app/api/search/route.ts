@@ -1,7 +1,29 @@
+import { createHash } from "crypto";
 import { currentUser } from "@/lib/session";
+import { redis } from "@/lib/redis";
 import { getUser, isAdminEmail, reserveSearch, toPublic } from "@/lib/users";
 import { placeWords, searchListings, USD_RATES } from "@/lib/properties";
-import { geocodeCached } from "@/lib/geocode";
+import { geocodeCached, type Place } from "@/lib/geocode";
+import { after } from "next/server";
+import { discoverAround } from "@/lib/discover";
+import { crawlDue } from "@/lib/crawler";
+
+// The search answers right away; collecting more listings around the place continues for up to a minute after.
+export const maxDuration = 60;
+
+/** Few results here: find the agencies around the place and read their sites, after the answer is sent. */
+function collectAround(place: Place | null, exactCount: number): boolean {
+  if (!place || exactCount >= 12) return false;
+  after(async () => {
+    try {
+      await discoverAround(place);
+      await crawlDue({ deadline: Date.now() + 50_000, perSourceMs: 25_000, near: place });
+    } catch (err) {
+      console.error("collect failed", err);
+    }
+  });
+  return true;
+}
 
 export async function POST(req: Request) {
   const user = await currentUser();
@@ -16,14 +38,17 @@ export async function POST(req: Request) {
     type: body.type ? String(body.type) : undefined,
     maxPriceUsd: Number.isFinite(maxPrice) && maxPrice > 0 ? maxPrice * rate : undefined,
     minBedrooms: Number(body.minBedrooms) > 0 ? Number(body.minBedrooms) : undefined,
-    near: null as { lat: number; lng: number } | null,
+    near: null as Place | null,
   };
   // Where the person is looking, so the most similar listings are the closest ones.
   const place = placeWords(query);
   if (place) filters.near = await geocodeCached(place).catch(() => null);
 
   // Agencies search for free; investors get the free searches, then Pro.
-  if (user.role !== "agency" && !isAdminEmail(user.email)) {
+  // Repeating the same search within 15 minutes (e.g. to see newly collected listings) is free.
+  const repeatKey = `recent:${user.id}:${createHash("sha1").update(JSON.stringify([query, body.type, body.maxPrice, body.currency, body.minBedrooms])).digest("hex").slice(0, 16)}`;
+  const repeat = !!(await redis().get(repeatKey));
+  if (user.role !== "agency" && !isAdminEmail(user.email) && !repeat) {
     const reservation = await reserveSearch(user);
     if (!reservation.ok) {
       const error =
@@ -35,12 +60,16 @@ export async function POST(req: Request) {
     try {
       const results = await searchListings(filters);
       const fresh = await getUser(user.id);
-      return Response.json({ results, user: fresh ? await toPublic(fresh) : null });
+      const collecting = collectAround(filters.near, results.filter((r) => !r.similar).length);
+      await redis().set(repeatKey, 1, { ex: 900 });
+      return Response.json({ results, collecting, user: fresh ? await toPublic(fresh) : null });
     } catch (err) {
       await reservation.refund();
       console.error("search failed", err);
       return Response.json({ error: "The search failed. Please try again." }, { status: 500 });
     }
   }
-  return Response.json({ results: await searchListings(filters), user: await toPublic(user) });
+  const results = await searchListings(filters);
+  const collecting = collectAround(filters.near, results.filter((r) => !r.similar).length);
+  return Response.json({ results, collecting, user: await toPublic(user) });
 }
