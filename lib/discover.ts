@@ -55,6 +55,7 @@ export async function agenciesNear(place: Place, radius = RADIUS_M): Promise<Fou
   const q = `[out:json][timeout:20];(nwr["office"="estate_agent"]${around};nwr["shop"="estate_agent"]${around};nwr["office"="real_estate_agent"]${around};nwr["name"~"imobili|im[oó]veis|inmobili|realty|real estate|immobili|realtor",i]["website"]${around};nwr["name"~"imobili|im[oó]veis|inmobili|realty|real estate|immobili|realtor",i]["contact:website"]${around};);out tags 500;`;
   let data: { elements?: { tags?: Record<string, string> }[] } | null = null;
   let lastErr: unknown = null;
+  const errors: string[] = [];
   for (const server of OVERPASS) {
     try {
       const res = await fetch(server, {
@@ -63,14 +64,16 @@ export async function agenciesNear(place: Place, radius = RADIUS_M): Promise<Fou
         body: "data=" + encodeURIComponent(q),
         signal: AbortSignal.timeout(22_000),
       });
-      if (!res.ok) throw new Error(`Overpass HTTP ${res.status} at ${server}`);
-      data = await res.json();
+      const body = await res.text();
+      if (!res.ok || !body.trimStart().startsWith("{")) throw new Error(`${server} HTTP ${res.status}: ${body.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 160)}`);
+      data = JSON.parse(body);
       break;
     } catch (err) {
       lastErr = err;
+      errors.push(String(err));
     }
   }
-  if (!data) throw lastErr ?? new Error("Overpass unavailable");
+  if (!data) throw new Error(errors.join(" | ") || String(lastErr ?? "Overpass unavailable"));
   const seen = new Set<string>();
   const out: FoundAgency[] = [];
   for (const el of data.elements ?? []) {
