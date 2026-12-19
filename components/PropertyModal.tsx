@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { formatPrice, photo, typeLabel } from "@/lib/property-constants";
 import type { PropertyWithAgency } from "./types";
+import ContactBox from "./ContactBox";
 
 export default function PropertyModal({ p, onClose }: { p: PropertyWithAgency; onClose: () => void }) {
   const [i, setI] = useState(0);
@@ -40,11 +41,7 @@ export default function PropertyModal({ p, onClose }: { p: PropertyWithAgency; o
           {p.area !== null && <span>📐 {p.area} m²</span>}
         </div>
         {p.description && <p className="desc">{p.description}</p>}
-        {p.url && (
-          <p className="muted small">
-            Source: <a href={p.url} target="_blank" rel="noopener noreferrer nofollow">{new URL(p.url).host.replace(/^www\./, "")}</a>
-          </p>
-        )}
+        <ContactBox p={p} />
         <div className="agency-box">
           <div>
             <span className="muted small">{p.url ? "Found on" : "Listed by"}</span>

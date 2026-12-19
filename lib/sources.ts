@@ -13,6 +13,9 @@ export interface Source {
   include: string; // optional: only URLs containing this text are opened
   maxPages: number;
   auto: boolean; // found automatically on OpenStreetMap
+  phone: string;
+  whatsapp: string;
+  email: string;
   enabled: boolean;
   createdAt: string;
   lastRunAt: string;
@@ -46,6 +49,9 @@ function fromHash(h: Record<string, unknown> | null): Source | null {
     maxPages: Number(h.maxPages ?? 300) || 300,
     enabled: String(h.enabled ?? "true") !== "false",
     auto: String(h.auto ?? "false") === "true",
+    phone: String(h.phone ?? ""),
+    whatsapp: String(h.whatsapp ?? ""),
+    email: String(h.email ?? ""),
     createdAt: String(h.createdAt ?? ""),
     lastRunAt: String(h.lastRunAt ?? ""),
     lastStatus: String(h.lastStatus ?? ""),
@@ -125,5 +131,8 @@ export function sourceAgency(s: Source): Agency {
   try {
     website = new URL(s.startUrl).origin;
   } catch {}
-  return { id: s.id, name: s.name, city: s.city, country: s.country, website };
+  return {
+    id: s.id, name: s.name, city: s.city, country: s.country, website,
+    ...(s.phone ? { phone: s.phone } : {}), ...(s.whatsapp ? { whatsapp: s.whatsapp } : {}), ...(s.email ? { email: s.email } : {}),
+  };
 }

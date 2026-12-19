@@ -6,6 +6,7 @@
 import { redis } from "./redis";
 import { OSM_HEADERS, type Place } from "./geocode";
 import { hostOf, saveSource, sourceIdForHost } from "./sources";
+import { cleanEmail, cleanPhone } from "./contacts";
 
 const OVERPASS = process.env.OVERPASS_URL || "https://overpass-api.de/api/interpreter";
 const RADIUS_M = 25_000;
@@ -37,6 +38,9 @@ export interface FoundAgency {
   website: string;
   city: string;
   country: string;
+  phone: string;
+  whatsapp: string;
+  email: string;
 }
 
 export async function agenciesNear(place: Place, radius = RADIUS_M): Promise<FoundAgency[]> {
@@ -64,6 +68,9 @@ export async function agenciesNear(place: Place, radius = RADIUS_M): Promise<Fou
       website,
       city: t["addr:city"] || place.city || "",
       country: place.country || t["addr:country"] || "",
+      phone: cleanPhone(t.phone || t["contact:phone"] || t["contact:mobile"]) ?? "",
+      whatsapp: cleanPhone(t["contact:whatsapp"] || t.whatsapp) ?? "",
+      email: cleanEmail(t.email || t["contact:email"]) ?? "",
     });
   }
   return out;
@@ -88,7 +95,7 @@ export async function discoverAround(place: Place): Promise<number> {
   for (const a of found) {
     if (await sourceIdForHost(hostOf(a.website))) continue;
     await saveSource({
-      name: a.name, startUrl: a.website, city: a.city, country: a.country,
+      name: a.name, startUrl: a.website, city: a.city, country: a.country, phone: a.phone, whatsapp: a.whatsapp, email: a.email,
       currency: "", include: "", maxPages: 150, enabled: true, auto: true, lastRunAt: "",
     });
     added++;

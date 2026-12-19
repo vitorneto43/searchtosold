@@ -160,3 +160,10 @@ select { appearance: auto; }
 details.pform summary { cursor: pointer; font-weight: 600; }
 .notice.collecting { margin: 12px 0 0; cursor: default; }
 @media (max-width: 700px) { .stats { grid-template-columns: 1fr 1fr; } }
+
+.contact-box { display: flex; flex-direction: column; gap: 6px; padding: 14px; border-radius: 14px; background: rgba(34,211,238,.07); border: 1px solid rgba(34,211,238,.35); }
+.contact-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.contact-actions .btn { text-decoration: none; font-size: .9rem; word-break: break-all; }
+.btn.wa { background: #22c55e; color: #052e16; border-color: #22c55e; font-weight: 700; }
+.contact-hint { color: #4ade80; margin-top: 4px; }
+.modal.wide > * { flex-shrink: 0; }

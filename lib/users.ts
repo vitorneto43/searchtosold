@@ -11,6 +11,9 @@ export interface Agency {
   city: string;
   country: string;
   website: string;
+  phone?: string;
+  whatsapp?: string;
+  email?: string;
 }
 
 export interface User {
@@ -23,6 +26,7 @@ export interface User {
   agencyCity: string;
   agencyCountry: string;
   agencyWebsite: string;
+  agencyPhone: string;
   plan: Plan;
   searchesUsed: number;
   stripeCustomerId?: string;
@@ -66,6 +70,7 @@ function fromHash(h: Record<string, unknown> | null): User | null {
     agencyCity: String(h.agencyCity ?? ""),
     agencyCountry: String(h.agencyCountry ?? ""),
     agencyWebsite: String(h.agencyWebsite ?? ""),
+    agencyPhone: String(h.agencyPhone ?? ""),
     plan: h.plan === "pro" ? "pro" : "free",
     searchesUsed: Number(h.searchesUsed ?? 0),
     stripeCustomerId: h.stripeCustomerId ? String(h.stripeCustomerId) : undefined,
@@ -84,11 +89,14 @@ export async function getUserByEmail(email: string): Promise<User | null> {
 }
 
 /** Returns null when the e-mail is already registered. */
-export type NewUser = Pick<User, "email" | "name" | "passwordHash" | "role" | "agencyName" | "agencyCity" | "agencyCountry" | "agencyWebsite">;
+export type NewUser = Pick<User, "email" | "name" | "passwordHash" | "role" | "agencyName" | "agencyCity" | "agencyCountry" | "agencyWebsite" | "agencyPhone">;
 
 export function agencyOf(user: User): Agency | null {
   if (user.role !== "agency") return null;
-  return { id: user.id, name: user.agencyName, city: user.agencyCity, country: user.agencyCountry, website: user.agencyWebsite };
+  return {
+    id: user.id, name: user.agencyName, city: user.agencyCity, country: user.agencyCountry, website: user.agencyWebsite,
+    email: user.email, ...(user.agencyPhone ? { phone: user.agencyPhone, whatsapp: user.agencyPhone } : {}),
+  };
 }
 
 export async function createUser(data: NewUser): Promise<User | null> {

@@ -1,6 +1,7 @@
 import bcrypt from "bcryptjs";
 import { createUser, toPublic } from "@/lib/users";
 import { authConfigured, startSession } from "@/lib/session";
+import { cleanPhone } from "@/lib/contacts";
 
 export async function POST(req: Request) {
   if (!authConfigured()) {
@@ -40,6 +41,7 @@ async function signup(req: Request) {
     agencyCity: role === "agency" ? s("agencyCity", 80) : "",
     agencyCountry: role === "agency" ? s("agencyCountry", 80) : "",
     agencyWebsite: role === "agency" && /^https?:\/\//i.test(website) ? website : "",
+    agencyPhone: role === "agency" ? (cleanPhone(s("agencyPhone", 40)) ?? "") : "",
   });
   if (!user) return Response.json({ error: "This e-mail is already registered. Log in instead." }, { status: 409 });
   await startSession(user.id);

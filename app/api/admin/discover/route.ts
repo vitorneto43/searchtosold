@@ -16,7 +16,7 @@ export async function POST(req: Request) {
     let added = 0;
     for (const a of found) {
       if (await sourceIdForHost(hostOf(a.website))) continue;
-      await saveSource({ name: a.name, startUrl: a.website, city: a.city, country: a.country, currency: "", include: "", maxPages: 150, enabled: true, auto: true, lastRunAt: "" });
+      await saveSource({ name: a.name, startUrl: a.website, city: a.city, country: a.country, phone: a.phone, whatsapp: a.whatsapp, email: a.email, currency: "", include: "", maxPages: 150, enabled: true, auto: true, lastRunAt: "" });
       added++;
     }
     return Response.json({ found: found.length, added });

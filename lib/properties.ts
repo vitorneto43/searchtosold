@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "crypto";
 import { redis } from "./redis";
 import { agencyOf, getUser, type Agency } from "./users";
 import { getSource, isSourceId, sourceAgency } from "./sources";
+import type { Contact } from "./contacts";
 
 import { PROPERTY_TYPES } from "./property-constants";
 export { PROPERTY_TYPES };
@@ -35,6 +36,8 @@ export interface Property {
   /** Crawled listings: the page on the agency's own website. */
   url?: string;
   seenAt?: string;
+  /** Who to talk to about this property (from the listing page). */
+  contact?: Contact;
 }
 
 export interface PropertyWithAgency extends Property {

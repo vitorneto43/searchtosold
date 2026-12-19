@@ -9,6 +9,7 @@ import { CURRENCIES, PROPERTY_TYPES, removeStale, upsertCrawled, type PropertyIn
 import { geocodeCached } from "./geocode";
 import { listSources, saveSource, setSourceStatus, type Source } from "./sources";
 import { redis } from "./redis";
+import { extractContacts, hasContact, type Contact } from "./contacts";
 
 export const BOT_NAME = "SearchToSoldBot";
 export const USER_AGENT = `Mozilla/5.0 (compatible; ${BOT_NAME}/1.0; +https://www.searchtosold.net/bot)`;
@@ -238,6 +239,7 @@ const countryName = (v: string) => COUNTRY_CODES[v.toUpperCase()] ?? v;
 
 export interface Extracted {
   input: Omit<PropertyInput, "lat" | "lng">;
+  contact: Contact;
   lat?: number;
   lng?: number;
 }
@@ -361,6 +363,7 @@ export function extractListing(html: string, url: string, src: Pick<Source, "cit
 
   const type = guessType(`${typeText} ${title} ${url}`);
   return {
+    contact: extractContacts(html, nodes),
     input: {
       title: title.slice(0, 120),
       type: (PROPERTY_TYPES as readonly string[]).includes(type) ? type : "other",
@@ -470,6 +473,16 @@ export async function crawlSource(src: Source, opts: { deadline?: number; log?: 
     return { pages: 0, saved: 0, removed: 0, status };
   }
 
+  // The agency's own phone / WhatsApp / e-mail, from its home page (once).
+  if (!src.phone && !src.whatsapp && !src.email && robots.allowed(origin + "/")) {
+    const home = await fetchText(origin + "/");
+    if (home?.text) {
+      const c = extractContacts(home.text, jsonLdNodes(home.text));
+      if (hasContact(c)) await saveSource({ phone: c.phone ?? "", whatsapp: c.whatsapp ?? "", email: c.email ?? "" }, src.id);
+    }
+    await sleep(Math.min(delay, 800));
+  }
+
   const sitemaps = robots.sitemaps.length ? robots.sitemaps : [`${origin}/sitemap.xml`];
   let urls = (await sitemapUrls(sitemaps, host, robots, src.maxPages, delay)).filter(wanted);
   log(`${src.name}: ${urls.length} listing URLs from sitemaps`);
@@ -528,7 +541,7 @@ export async function crawlSource(src: Source, opts: { deadline?: number; log?: 
       }
       const images = point ? await workingImages(found.input.images, res.finalUrl || url) : [];
       if (point && images.length) {
-        await upsertCrawled(src.id, { ...found.input, images, ...point }, res.finalUrl || url);
+        await upsertCrawled(src.id, { ...found.input, images, ...point, ...(hasContact(found.contact) ? { contact: found.contact } : {}) }, res.finalUrl || url);
         saved++;
       }
     }

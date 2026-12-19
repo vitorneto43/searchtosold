@@ -14,7 +14,7 @@ export default function AuthModal({
 }) {
   const [mode, setMode] = useState<"signup" | "login">("signup");
   const [role, setRole] = useState<"investor" | "agency">(initialRole);
-  const [f, setF] = useState({ name: "", email: "", password: "", agencyName: "", agencyCity: "", agencyCountry: "", agencyWebsite: "" });
+  const [f, setF] = useState({ name: "", email: "", password: "", agencyName: "", agencyCity: "", agencyCountry: "", agencyWebsite: "", agencyPhone: "" });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
@@ -69,6 +69,7 @@ export default function AuthModal({
               <input placeholder="City*" required value={f.agencyCity} onChange={set("agencyCity")} />
               <input placeholder="Country*" required value={f.agencyCountry} onChange={set("agencyCountry")} />
             </div>
+            <input placeholder="WhatsApp / phone for investors (with country code)" value={f.agencyPhone} onChange={set("agencyPhone")} />
             <input placeholder="Website (https://...)" value={f.agencyWebsite} onChange={set("agencyWebsite")} />
           </>
         )}
