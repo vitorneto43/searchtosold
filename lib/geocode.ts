@@ -8,11 +8,21 @@ export interface Place {
 const NOMINATIM = process.env.NOMINATIM_URL || "https://nominatim.openstreetmap.org";
 export const OSM_HEADERS = { "User-Agent": "SearchToSold/1.0 (https://www.searchtosold.net)", "Accept-Language": "en" };
 
+// Nominatim allows one request per second: every call waits its turn, even when many run at once.
+let nextSlot = 0;
+async function nominatimTurn() {
+  const now = Date.now();
+  const wait = Math.max(0, nextSlot - now);
+  nextSlot = Math.max(now, nextSlot) + 1100;
+  if (wait) await new Promise((r) => setTimeout(r, wait));
+}
+
 /** Turns an address into coordinates with OpenStreetMap Nominatim (free, light use only). */
 export async function geocode(parts: string[]): Promise<Place | null> {
   const attempts = [parts, parts.slice(1)].map((p) => p.filter(Boolean).join(", ")).filter(Boolean);
   for (const q of attempts) {
     try {
+      await nominatimTurn();
       const url = `${NOMINATIM}/search?format=json&limit=1&addressdetails=1&q=${encodeURIComponent(q)}`;
       const res = await fetch(url, { headers: OSM_HEADERS, signal: AbortSignal.timeout(8000) });
       if (!res.ok) continue;

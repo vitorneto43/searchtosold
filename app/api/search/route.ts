@@ -16,8 +16,9 @@ function collectAround(place: Place | null, exactCount: number): boolean {
   if (!place || exactCount >= 12) return false;
   after(async () => {
     try {
-      await discoverAround(place);
-      await crawlDue({ deadline: Date.now() + 50_000, perSourceMs: 25_000, near: place });
+      const deadline = Date.now() + 50_000; // the whole job must end before Vercel's 60-second limit
+      await Promise.race([discoverAround(place), new Promise((r) => setTimeout(r, 25_000))]);
+      await crawlDue({ deadline, perSourceMs: 30_000, concurrency: 8, near: place });
     } catch (err) {
       console.error("collect failed", err);
     }

@@ -380,18 +380,22 @@ export function extractListing(html: string, url: string, src: Pick<Source, "cit
 
 /** Keeps the photos that really open as images (checks up to 4; listings without a working photo are skipped). */
 async function workingImages(urls: string[], referer: string): Promise<string[]> {
-  const ok: string[] = [];
-  for (const u of urls.slice(0, 4)) {
-    try {
-      const res = await fetch(u, {
-        headers: { "User-Agent": USER_AGENT, Referer: referer, Range: "bytes=0-2047", Accept: "image/*" },
-        signal: AbortSignal.timeout(8000),
-      });
-      const type = res.headers.get("content-type") ?? "";
-      await res.body?.cancel().catch(() => {});
-      if ((res.ok || res.status === 206) && type.startsWith("image/") && !/svg/.test(type)) ok.push(u);
-    } catch {}
-  }
+  const checks = await Promise.all(
+    urls.slice(0, 4).map(async (u) => {
+      try {
+        const res = await fetch(u, {
+          headers: { "User-Agent": USER_AGENT, Referer: referer, Range: "bytes=0-2047", Accept: "image/*" },
+          signal: AbortSignal.timeout(6000),
+        });
+        const type = res.headers.get("content-type") ?? "";
+        await res.body?.cancel().catch(() => {});
+        return (res.ok || res.status === 206) && type.startsWith("image/") && !/svg/.test(type);
+      } catch {
+        return false;
+      }
+    }),
+  );
+  const ok = urls.slice(0, 4).filter((_, i) => checks[i]);
   // Photos after the 4th are kept without checking; the site falls back to the next photo if one fails.
   return ok.length ? [...ok, ...urls.slice(4)] : [];
 }
@@ -406,7 +410,7 @@ async function sitemapUrls(sitemaps: string[], host: string, robots: Robots, lim
   const out = new Set<string>();
   const queue = [...sitemaps];
   let fetched = 0;
-  while (queue.length && fetched < 30 && out.size < limit * 4) {
+  while (queue.length && fetched < 15 && out.size < limit * 4) {
     const sm = queue.shift()!;
     if (!robots.allowed(sm)) continue;
     const res = await fetchText(sm);
@@ -426,7 +430,7 @@ async function sitemapUrls(sitemaps: string[], host: string, robots: Robots, lim
         else queue.push(loc);
       } else out.add(loc);
     }
-    await sleep(delay);
+    await sleep(Math.min(delay, 500));
   }
   return [...out];
 }
@@ -446,7 +450,7 @@ export async function crawlSource(src: Source, opts: { deadline?: number; log?: 
   const host = start.host;
   const origin = start.origin;
   const robots = await loadRobots(origin);
-  const delay = Math.max(1500, robots.delayMs);
+  const delay = Math.max(1000, robots.delayMs);
   const timeLeft = () => !opts.deadline || Date.now() < opts.deadline - delay - 2000;
   const include = src.include.trim().toLowerCase();
   const wanted = (u: string) => {
@@ -487,8 +491,14 @@ export async function crawlSource(src: Source, opts: { deadline?: number; log?: 
   if (followLinks) queue.push(src.startUrl);
   else queue.push(...urls.slice(0, src.maxPages));
 
-  let pages = 0, saved = 0, blocked = 0, failed = 0;
+  let pages = 0, saved = 0, blocked = 0, failed = 0, gaveUp = false;
+  // Sites with no readable listing in their first pages are left quickly, so the time goes to sites that have them.
+  const giveUpAfter = followLinks ? 15 : 8;
   while (queue.length && pages < src.maxPages && timeLeft()) {
+    if (saved === 0 && pages >= giveUpAfter && !src.include) {
+      gaveUp = true;
+      break;
+    }
     const url = queue.shift()!;
     if (seen.has(url)) continue;
     seen.add(url);
@@ -515,7 +525,6 @@ export async function crawlSource(src: Source, opts: { deadline?: number; log?: 
         point =
           (found.input.address ? await geocodeCached(`${found.input.address}, ${found.input.city}, ${found.input.country}`) : null) ??
           (await geocodeCached(`${found.input.city}, ${found.input.country}`));
-        await sleep(1100); // Nominatim allows one request per second
       }
       const images = point ? await workingImages(found.input.images, res.finalUrl || url) : [];
       if (point && images.length) {
@@ -548,7 +557,9 @@ export async function crawlSource(src: Source, opts: { deadline?: number; log?: 
   if (blocked) status += `, ${blocked} pages skipped (robots.txt)`;
   if (failed) status += `, ${failed} pages failed`;
   if (pages > 0 && saved === 0)
-    status += ". No listing data found: the site may not publish structured data, or set 'Only URLs containing' to the listing path.";
+    status += gaveUp
+      ? ". No listing found in the first pages: this site does not publish listing data the robot can read."
+      : ". No listing data found: the site may not publish structured data.";
   if (!timeLeft() && queue.length) status += " (time limit reached; the next run continues)";
   await setSourceStatus(src.id, { lastRunAt: started, lastStatus: status, listings });
   // Agencies found automatically whose site has no readable listings are switched off to save time.
@@ -563,7 +574,7 @@ export async function crawlSource(src: Source, opts: { deadline?: number; log?: 
  * Crawls the sources that waited longest (new ones first) until the deadline.
  * A lock in Redis stops two crawls from running at the same time.
  */
-export async function crawlDue(opts: { deadline: number; perSourceMs?: number; log?: (s: string) => void; near?: { lat: number; lng: number } | null }) {
+export async function crawlDue(opts: { deadline: number; perSourceMs?: number; concurrency?: number; log?: (s: string) => void; near?: { lat: number; lng: number } | null }) {
   const lockKey = "crawl:lock";
   const lockSeconds = Math.ceil((opts.deadline - Date.now()) / 1000) + 60;
   if (!(await redis().set(lockKey, Date.now(), { nx: true, ex: lockSeconds }))) return { crawled: 0, saved: 0 };
@@ -585,20 +596,25 @@ export async function crawlDue(opts: { deadline: number; perSourceMs?: number; l
       }
       return a.lastRunAt.localeCompare(b.lastRunAt);
     });
-    let crawled = 0, saved = 0;
-    for (const src of sources) {
-      if (Date.now() > opts.deadline - 10_000) break;
-      try {
-        const r = await crawlSource(src, {
-          deadline: Math.min(opts.deadline, Date.now() + (opts.perSourceMs ?? 3 * 60_000)),
-          log: opts.log,
-        });
-        crawled++;
-        saved += r.saved;
-      } catch (err) {
-        opts.log?.(`${src.name}: failed ${String(err)}`);
+    // Several websites at the same time (each site still gets one page at a time).
+    let crawled = 0, saved = 0, next = 0;
+    const workers = Math.max(1, opts.concurrency ?? Number(process.env.CRAWL_CONCURRENCY ?? 6));
+    const worker = async () => {
+      while (next < sources.length && Date.now() < opts.deadline - 8_000) {
+        const src = sources[next++];
+        try {
+          const r = await crawlSource(src, {
+            deadline: Math.min(opts.deadline, Date.now() + (opts.perSourceMs ?? 3 * 60_000)),
+            log: opts.log,
+          });
+          crawled++;
+          saved += r.saved;
+        } catch (err) {
+          opts.log?.(`${src.name}: failed ${String(err)}`);
+        }
       }
-    }
+    };
+    await Promise.all(Array.from({ length: workers }, worker));
     return { crawled, saved };
   } finally {
     await redis().del(lockKey);
