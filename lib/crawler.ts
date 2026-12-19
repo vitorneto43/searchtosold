@@ -579,8 +579,11 @@ export async function crawlSource(src: Source, opts: { deadline?: number; log?: 
     await sleep(Math.min(delay, 800));
   }
 
+  // A start page for one city (e.g. ".../venda/araripina"): read what that page lists, not the whole site's sitemap,
+  // which on portals mixes every city.
+  const cityPage = start.pathname.replace(/\/+$/, "").length > 1;
   const sitemaps = robots.sitemaps.length ? robots.sitemaps : [`${origin}/sitemap.xml`];
-  let urls = (await sitemapUrls(sitemaps, host, robots, src.maxPages, delay)).filter(wanted);
+  let urls = cityPage ? [] : (await sitemapUrls(sitemaps, host, robots, src.maxPages, delay)).filter(wanted);
   log(`${src.name}: ${urls.length} listing URLs from sitemaps`);
   // Pages read longest ago (or never) first, so each run continues where the last one stopped.
   const visitedKey = `crawl:${src.id}:visited`;
