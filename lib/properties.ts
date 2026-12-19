@@ -221,6 +221,10 @@ const SYN: Record<string, string> = {
   villa: "house", casa: "house", casas: "house", houses: "house", home: "house", homes: "house",
   terreno: "land", terrenos: "land", lote: "land", plot: "land", fazenda: "farm", sitio: "farm", ranch: "farm",
   sala: "commercial", loja: "commercial", office: "commercial", galpao: "commercial",
+  // Country names as people type them in Portuguese / Spanish -> as listings store them (English)
+  brasil: "brazil", espanha: "spain", espana: "spain", italia: "italy", franca: "france", alemanha: "germany",
+  grecia: "greece", irlanda: "ireland", holanda: "netherlands", suica: "switzerland", uruguai: "uruguay",
+  paraguai: "paraguay", japao: "japan", inglaterra: "united kingdom", eua: "united states", usa: "united states",
 };
 const NOISE = new Set("bedroom bedrooms bed beds bd quarto quartos br property properties imovel imoveis cheap barato view vista".split(" "));
 
@@ -289,8 +293,10 @@ export async function searchListings(f: SearchFilters & { near?: { lat: number; 
     const wantType = typeTokens[0] ?? f.type;
     const rank = (p: Property) =>
       (ref ? distanceKm(ref, p) : 0) + (wantType && p.type !== wantType ? 800 : 0) - score(p) * 50;
+    // When a place was searched, similar listings must be near it (up to 300 km), never in another country.
+    const nearEnough = (p: Property) => !f.near || distanceKm(f.near, p) <= 300;
     similar = candidates
-      .filter((p) => !seen.has(p.id) && (ref !== null || score(p) > 0 || countries.has(norm(p.country)) || types.has(p.type)))
+      .filter((p) => !seen.has(p.id) && nearEnough(p) && (ref !== null || score(p) > 0 || countries.has(norm(p.country)) || types.has(p.type)))
       .sort((a, b) => rank(a) - rank(b))
       .slice(0, 12);
   }
