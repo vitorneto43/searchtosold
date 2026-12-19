@@ -5,6 +5,7 @@ import { geocodeCached } from "@/lib/geocode";
 import { redis } from "@/lib/redis";
 import { SEED_CITIES } from "@/lib/seed-cities";
 import { listSources } from "@/lib/sources";
+import { purgeRentals } from "@/lib/properties";
 
 /**
  * The robot running on Vercel itself (no GitHub secrets needed).
@@ -37,6 +38,7 @@ async function work(self: URL, run: number) {
   const deadline = Date.now() + RUN_MS;
   let chain = false;
   try {
+    if (run === 1) await purgeRentals().catch(() => 0); // once a day
     // A few cities per run: find their agencies (each city again after 30 days).
     const start = ((run - 1) * 5) % SEED_CITIES.length;
     for (const city of SEED_CITIES.slice(start, start + 5)) {

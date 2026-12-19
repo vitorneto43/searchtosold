@@ -53,6 +53,33 @@ const byAgency = (agencyId: string) => `agency:${agencyId}:props`;
 
 export const usdPrice = (p: Pick<Property, "price" | "currency">) => p.price * (USD_RATES[p.currency] ?? 1);
 
+/** Words that mean "for rent" in the languages the robot meets. Search to Sold is for buying only. */
+export const RENTAL_WORDS =
+  /(\b(alquiler|alquila|aluguel|alugar|aluga-se|locacao|loca[cç][aã]o|arrendamento|arriendo|affitto|affittasi|miete|mietwohnung|te huur|temporada)\b|\bfor[- ]rent\b|\bto[- ]rent\b|\bto[- ]let\b|[àa][- ]louer|\/month\b|per month|\/m[eê]s\b|por m[eê]s)/i;
+export const SALE_WORDS = /\b(venda|vende-se|vendo|for sale|en venta|se vende|[àa] vendre|zu verkaufen|in vendita|te koop)\b|[àa] venda/i;
+const MIN_SALE_USD = 4000; // lower "prices" are rents or mistakes
+
+export function isLikelyRental(p: Pick<Property, "title" | "price" | "currency"> & { url?: string; description?: string }): boolean {
+  if (usdPrice(p) < MIN_SALE_USD) return true;
+  if (SALE_WORDS.test(p.title)) return false;
+  return RENTAL_WORDS.test(`${p.title} ${p.url ?? ""}`);
+}
+
+/** Takes out listings that turned out to be rentals (kept from before the robot learned to skip them). */
+export async function purgeRentals(): Promise<number> {
+  const ids = await redis().zrange<string[]>(ALL, 0, 4999);
+  let n = 0;
+  for (let i = 0; i < ids.length; i += 200) {
+    for (const p of await loadMany(ids.slice(i, i + 200))) {
+      if (p.url && isLikelyRental(p)) {
+        await deleteProperty(p);
+        n++;
+      }
+    }
+  }
+  return n;
+}
+
 export function parseInput(body: Record<string, unknown>): { data?: Omit<PropertyInput, "lat" | "lng"> & { lat?: number; lng?: number }; error?: string } {
   const str = (k: string, max = 200) => String(body[k] ?? "").trim().slice(0, max);
   const num = (k: string) => {
@@ -228,11 +255,12 @@ const SYN: Record<string, string> = {
 };
 const NOISE = new Set("bedroom bedrooms bed beds bd quarto quartos br property properties imovel imoveis cheap barato view vista".split(" "));
 
-export async function searchListings(f: SearchFilters & { near?: { lat: number; lng: number } | null }, limit = 40): Promise<PropertyWithAgency[]> {
+export async function searchListings(f: SearchFilters & { near?: { lat: number; lng: number; country?: string } | null }, limit = 40): Promise<PropertyWithAgency[]> {
   const ids = await redis().zrange<string[]>(ALL, 0, 1999, { rev: true });
   const all = await loadMany(ids);
 
   const passes = (p: Property) =>
+    !(p.url && isLikelyRental(p)) &&
     (!f.type || p.type === f.type) &&
     (!f.country || norm(p.country) === norm(f.country)) &&
     (!f.maxPriceUsd || usdPrice(p) <= f.maxPriceUsd) &&
@@ -294,11 +322,24 @@ export async function searchListings(f: SearchFilters & { near?: { lat: number; 
     const rank = (p: Property) =>
       (ref ? distanceKm(ref, p) : 0) + (wantType && p.type !== wantType ? 800 : 0) - score(p) * 50;
     // When a place was searched, similar listings must be near it (up to 300 km), never in another country.
-    const nearEnough = (p: Property) => !f.near || distanceKm(f.near, p) <= 300;
-    similar = candidates
-      .filter((p) => !seen.has(p.id) && nearEnough(p) && (ref !== null || score(p) > 0 || countries.has(norm(p.country)) || types.has(p.type)))
-      .sort((a, b) => rank(a) - rank(b))
-      .slice(0, 12);
+    // Without a map point, the country typed in the search (or of the exact results) is the limit.
+    const typedCountries = new Set(
+      all.map((p) => norm(p.country)).filter((c) => c && tokens.some((t) => c === t || c.includes(t) && t.length >= 4)),
+    );
+    for (const p of matches) typedCountries.add(norm(p.country));
+    const nearEnough = (p: Property) =>
+      f.near ? distanceKm(f.near, p) <= 300 : typedCountries.size ? typedCountries.has(norm(p.country)) : score(p) > 0;
+    const pick = (ok: (p: Property) => boolean) =>
+      candidates
+        .filter((p) => !seen.has(p.id) && ok(p) && (ref !== null || score(p) > 0 || countries.has(norm(p.country)) || types.has(p.type)))
+        .sort((a, b) => rank(a) - rank(b))
+        .slice(0, 12);
+    similar = pick(nearEnough);
+    // Nothing near the place: the closest ones in the same country, still never abroad.
+    const nearCountry = f.near?.country ? norm(f.near.country) : "";
+    if (!similar.length && (nearCountry || typedCountries.size)) {
+      similar = pick((p) => (nearCountry ? norm(p.country) === nearCountry : typedCountries.has(norm(p.country))));
+    }
   }
 
   const results = await withAgencies([...matches.slice(0, limit)]);

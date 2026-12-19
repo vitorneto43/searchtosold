@@ -5,7 +5,7 @@
  * - Reads each listing from the page's structured data (schema.org JSON-LD), with Open Graph as a fallback.
  * - Stores title, price, location, photo links and the original URL; photos stay on the agency's site.
  */
-import { CURRENCIES, PROPERTY_TYPES, removeStale, upsertCrawled, type PropertyInput, type PropertyType } from "./properties";
+import { CURRENCIES, PROPERTY_TYPES, RENTAL_WORDS, SALE_WORDS, removeStale, upsertCrawled, type PropertyInput, type PropertyType } from "./properties";
 import { geocodeCached } from "./geocode";
 import { listSources, saveSource, setSourceStatus, type Source } from "./sources";
 import { redis } from "./redis";
@@ -356,6 +356,10 @@ export function extractListing(html: string, url: string, src: Pick<Source, "cit
   if (currency === "$") currency = "USD";
 
   if (!price || price < 1000 || price > 2e9) return null;
+  // Rentals are not for Search to Sold: words on the page, or schema.org saying it is leased / priced per month.
+  const ldText = JSON.stringify(nodes).slice(0, 20000);
+  if (/LeaseOut|"unitCode"\s*:\s*"(MON|ANN|DAY|WEE)"|"unitText"\s*:\s*"(month|mes|mês)/i.test(ldText)) return null;
+  if (!SALE_WORDS.test(title) && RENTAL_WORDS.test(`${title} ${url}`)) return null;
   if (!CURRENCIES.includes(currency)) return null;
   if (!title || title.length < 3) return null;
   if (!city || !country) return null;
