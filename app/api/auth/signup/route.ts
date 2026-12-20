@@ -1,5 +1,6 @@
 import bcrypt from "bcryptjs";
-import { createUser, toPublic } from "@/lib/users";
+import { createUser, toPublic, updateUser } from "@/lib/users";
+import { LEGAL_UPDATED } from "@/lib/legal";
 import { authConfigured, startSession } from "@/lib/session";
 import { cleanPhone } from "@/lib/contacts";
 
@@ -28,6 +29,9 @@ async function signup(req: Request) {
   if (password.length < 8) {
     return Response.json({ error: "The password needs at least 8 characters." }, { status: 400 });
   }
+  if (body.acceptTerms !== true) {
+    return Response.json({ error: "Please accept the Terms of Use and the Privacy Policy to create an account." }, { status: 400 });
+  }
   const website = s("agencyWebsite", 200);
   if (role === "agency" && (!s("agencyName") || !s("agencyCity") || !s("agencyCountry"))) {
     return Response.json({ error: "Enter the agency name, city and country." }, { status: 400 });
@@ -44,6 +48,8 @@ async function signup(req: Request) {
     agencyPhone: role === "agency" ? (cleanPhone(s("agencyPhone", 40)) ?? "") : "",
   });
   if (!user) return Response.json({ error: "This e-mail is already registered. Log in instead." }, { status: 409 });
+  // Proof of consent (LGPD art. 8): when the terms and privacy policy were accepted, and which version.
+  await updateUser(user.id, { termsAcceptedAt: new Date().toISOString(), termsVersion: LEGAL_UPDATED });
   await startSession(user.id);
   return Response.json({ user: await toPublic(user) });
 }

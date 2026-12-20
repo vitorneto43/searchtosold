@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import AuthModal from "@/components/AuthModal";
 import Nav from "@/components/Nav";
+import Footer from "@/components/Footer";
 import PropertyForm from "@/components/PropertyForm";
 import { useAccount } from "@/components/useAccount";
 import { formatPrice } from "@/lib/property-constants";
@@ -94,6 +95,7 @@ export default function Dashboard() {
           </>
         )}
       </main>
+      <Footer />
       {acc.showAuth && (
         <AuthModal initialRole="agency" onClose={() => acc.setShowAuth(false)} onDone={(u) => { acc.setUser(u); acc.setShowAuth(false); }} />
       )}

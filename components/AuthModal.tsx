@@ -16,6 +16,7 @@ export default function AuthModal({
   const [role, setRole] = useState<"investor" | "agency">(initialRole);
   const [f, setF] = useState({ name: "", email: "", password: "", agencyName: "", agencyCity: "", agencyCountry: "", agencyWebsite: "", agencyPhone: "" });
   const [error, setError] = useState("");
+  const [accepted, setAccepted] = useState(false);
   const [busy, setBusy] = useState(false);
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
 
@@ -27,7 +28,7 @@ export default function AuthModal({
       const res = await fetch(`/api/auth/${mode}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...f, role }),
+        body: JSON.stringify({ ...f, role, acceptTerms: accepted }),
       });
       const data = await res.json().catch(() => ({ error: `The server had a problem (error ${res.status}). Please try again in a moment.` }));
       if (!res.ok) throw new Error(data.error ?? "Something went wrong.");
@@ -83,6 +84,15 @@ export default function AuthModal({
           onChange={set("password")}
           autoComplete={mode === "signup" ? "new-password" : "current-password"}
         />
+        {mode === "signup" && (
+          <label className="consent">
+            <input type="checkbox" required checked={accepted} onChange={(e) => setAccepted(e.target.checked)} />
+            <span>
+              I am 18 or older and I agree to the <a href="/terms" target="_blank" rel="noopener">Terms of Use</a> and the{" "}
+              <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a>.
+            </span>
+          </label>
+        )}
         {error && <p className="error">{error}</p>}
         <button className="btn primary" disabled={busy}>
           {busy ? "Please wait…" : mode === "signup" ? "Create account" : "Log in"}

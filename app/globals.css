@@ -167,3 +167,21 @@ details.pform summary { cursor: pointer; font-weight: 600; }
 .btn.wa { background: #22c55e; color: #052e16; border-color: #22c55e; font-weight: 700; }
 .contact-hint { color: #4ade80; margin-top: 4px; }
 .modal.wide > * { flex-shrink: 0; }
+
+/* Legal, support and account pages */
+.footer-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 18px; margin-bottom: 8px; }
+.footer-links a { color: var(--text); }
+.legal { max-width: 780px; margin: 0 auto; padding: 32px 20px 60px; line-height: 1.7; }
+.legal h1 { font-size: 2rem; margin: 0 0 6px; }
+.legal h2 { font-size: 1.25rem; margin: 30px 0 8px; }
+.legal ul { padding-left: 22px; }
+.legal li { margin: 4px 0; }
+.legal table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: .95rem; }
+.legal th, .legal td { border: 1px solid var(--stroke); padding: 8px 10px; text-align: left; vertical-align: top; }
+.legal .panel { padding: 22px; border-radius: 18px; background: var(--panel); border: 1px solid var(--stroke); margin: 18px 0; display: flex; flex-direction: column; gap: 12px; }
+.legal input, .legal select, .legal textarea { width: 100%; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--stroke); background: var(--card); color: var(--text); font: inherit; }
+.legal .ok { color: #4ade80; }
+.consent { display: flex; gap: 10px; align-items: flex-start; font-size: .85rem; color: var(--muted, #94a3b8); }
+.consent input { margin-top: 3px; width: auto !important; flex: 0 0 auto; }
+.consent span { flex: 1; }
+.legal .panel p { margin: 0; }

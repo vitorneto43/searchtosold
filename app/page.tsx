@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
 import AuthModal from "@/components/AuthModal";
 import Nav from "@/components/Nav";
+import Footer from "@/components/Footer";
 import PropertyCard from "@/components/PropertyCard";
 import PropertyModal from "@/components/PropertyModal";
 import { useAccount } from "@/components/useAccount";
@@ -240,10 +241,7 @@ export default function Home() {
         </section>
       </main>
 
-      <footer className="footer muted small">
-        © {new Date().getFullYear()} Search to Sold · Built by{" "}
-        <a href="https://www.veigasoftwares.com.br" target="_blank" rel="noopener">Veiga Softwares</a>
-      </footer>
+      <Footer />
 
       {open && <PropertyModal p={open} onClose={() => setOpen(null)} />}
       {acc.showAuth && (

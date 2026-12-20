@@ -90,6 +90,8 @@ export default function Admin() {
               </div>
             </div>
 
+            <SupportInbox />
+
             <div className="stats">
               <div><b>{total}</b><span>imóveis</span></div>
               <div><b>{rows.filter((r) => r.listings > 0).length}</b><span>imobiliárias com imóveis</span></div>
@@ -146,5 +148,40 @@ export default function Admin() {
       </main>
       {acc.showAuth && <AuthModal onClose={() => acc.setShowAuth(false)} onDone={(u) => { acc.setUser(u); acc.setShowAuth(false); }} />}
     </div>
+  );
+}
+
+
+type Ticket = { ticket: string; name: string; email: string; topic: string; message: string; createdAt: string };
+
+/** Mensagens enviadas pela página Support (responda por e-mail e depois marque como respondida). */
+function SupportInbox() {
+  const [items, setItems] = useState<Ticket[] | null>(null);
+  const load = useCallback(async () => {
+    const d = await fetch("/api/admin/support", { cache: "no-store" }).then((r) => r.json()).catch(() => ({}));
+    setItems(d.messages ?? []);
+  }, []);
+  useEffect(() => { load(); }, [load]);
+  async function done(t: string) {
+    await fetch(`/api/admin/support?ticket=${encodeURIComponent(t)}`, { method: "DELETE" });
+    load();
+  }
+  if (!items) return null;
+  return (
+    <section className="pform" style={{ marginBottom: 20 }}>
+      <h2>📩 Suporte {items.length > 0 && <span className="muted small">({items.length} mensagem{items.length === 1 ? "" : "s"})</span>}</h2>
+      {items.length === 0 ? (
+        <p className="muted small">Nenhuma mensagem nova.</p>
+      ) : (
+        items.map((m) => (
+          <div key={m.ticket} style={{ borderTop: "1px solid var(--stroke)", padding: "10px 0" }}>
+            <p className="small"><b>{m.ticket}</b> · {new Date(m.createdAt).toLocaleString("pt-BR")} · {m.topic}</p>
+            <p className="small">{m.name ? `${m.name} · ` : ""}<a href={`mailto:${m.email}?subject=${encodeURIComponent(`Search to Sold support ${m.ticket}`)}`}>{m.email}</a></p>
+            <p style={{ whiteSpace: "pre-wrap" }}>{m.message}</p>
+            <button className="btn sm" onClick={() => done(m.ticket)}>Respondida ✓</button>
+          </div>
+        ))
+      )}
+    </section>
   );
 }

@@ -32,6 +32,8 @@ export interface User {
   stripeCustomerId?: string;
   stripeSubscriptionId?: string;
   createdAt: string;
+  termsAcceptedAt?: string;
+  termsVersion?: string;
 }
 
 export interface PublicUser {
@@ -76,6 +78,8 @@ function fromHash(h: Record<string, unknown> | null): User | null {
     stripeCustomerId: h.stripeCustomerId ? String(h.stripeCustomerId) : undefined,
     stripeSubscriptionId: h.stripeSubscriptionId ? String(h.stripeSubscriptionId) : undefined,
     createdAt: String(h.createdAt ?? ""),
+    termsAcceptedAt: h.termsAcceptedAt ? String(h.termsAcceptedAt) : undefined,
+    termsVersion: h.termsVersion ? String(h.termsVersion) : undefined,
   };
 }
 
@@ -169,4 +173,12 @@ export async function reserveSearch(user: User): Promise<Reservation> {
     return { ok: false, reason: "free_limit" };
   }
   return { ok: true, refund: async () => void (await r.hincrby(userKey(user.id), "searchesUsed", -1)) };
+}
+
+/** Erases an account and its keys (LGPD / GDPR right to deletion). Properties are removed by the caller. */
+export async function deleteUser(user: User): Promise<void> {
+  const r = redis();
+  const keys = [userKey(user.id), emailKey(user.email), monthKey(user.id)];
+  if (user.stripeCustomerId) keys.push(customerKey(user.stripeCustomerId));
+  await r.del(...keys);
 }
