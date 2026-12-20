@@ -8,6 +8,8 @@ import { fold, readPlace } from "@/lib/places";
 import { after } from "next/server";
 import { discoverAround } from "@/lib/discover";
 import { crawlDue } from "@/lib/crawler";
+import { reserveGuestSearch, guestRepeatId } from "@/lib/guest";
+import { GUEST_SEARCHES } from "@/lib/config";
 
 // The search answers right away; collecting more listings around the place continues for up to a minute after.
 export const maxDuration = 60;
@@ -29,7 +31,6 @@ function collectAround(place: Place | null, exactCount: number): boolean {
 
 export async function POST(req: Request) {
   const user = await currentUser();
-  if (!user) return Response.json({ error: "Log in to search." }, { status: 401 });
 
   const body = await req.json().catch(() => ({}));
   const query = String(body.query ?? "").trim().slice(0, 300);
@@ -55,11 +56,37 @@ export async function POST(req: Request) {
   Object.assign(filters, { place });
 
   // A place the map does not know: say so, and do not count the search.
-  if (place?.unknown) return Response.json({ results: [], collecting: false, unknownPlace: true, place: null, user: await toPublic(user) });
+  if (place?.unknown) return Response.json({ results: [], collecting: false, unknownPlace: true, place: null, user: user ? await toPublic(user) : null });
+
+  const searchHash = createHash("sha1").update(JSON.stringify([query, body.type, body.maxPrice, body.currency, body.minBedrooms])).digest("hex").slice(0, 16);
+  const placeName = place?.near ? [place.city, place.country].filter(Boolean).join(", ") : null;
+
+  // Visitors without an account: a few free searches, then they must log in.
+  if (!user) {
+    const repeatKey = `recent:${await guestRepeatId()}:${searchHash}`;
+    const repeat = !!(await redis().get(repeatKey));
+    const reservation = repeat ? null : await reserveGuestSearch(req);
+    if (reservation && !reservation.ok) {
+      return Response.json(
+        { error: `You used your ${GUEST_SEARCHES} free searches. Create a free account to keep searching.`, code: "login_required" },
+        { status: 401 },
+      );
+    }
+    try {
+      const results = await searchListings(filters);
+      const collecting = collectAround(filters.near, results.filter((r) => !r.similar).length);
+      await redis().set(repeatKey, 1, { ex: 900 });
+      return Response.json({ results, collecting, unknownPlace: false, place: placeName, user: null, guestSearchesLeft: reservation?.ok ? reservation.left : undefined });
+    } catch (err) {
+      if (reservation?.ok) await reservation.refund();
+      console.error("search failed", err);
+      return Response.json({ error: "The search failed. Please try again." }, { status: 500 });
+    }
+  }
 
   // Agencies search for free; investors get the free searches, then Pro.
   // Repeating the same search within 15 minutes (e.g. to see newly collected listings) is free.
-  const repeatKey = `recent:${user.id}:${createHash("sha1").update(JSON.stringify([query, body.type, body.maxPrice, body.currency, body.minBedrooms])).digest("hex").slice(0, 16)}`;
+  const repeatKey = `recent:${user.id}:${searchHash}`;
   const repeat = !!(await redis().get(repeatKey));
   if (user.role !== "agency" && !isAdminEmail(user.email) && !repeat) {
     const reservation = await reserveSearch(user);

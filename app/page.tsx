@@ -34,6 +34,7 @@ export default function Home() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [needsUpgrade, setNeedsUpgrade] = useState(false);
+  const [guestLeft, setGuestLeft] = useState<number | null>(null);
   const [collecting, setCollecting] = useState(false);
   const [placeInfo, setPlaceInfo] = useState<{ unknown: boolean; name: string | null }>({ unknown: false, name: null });
   const refreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -57,11 +58,6 @@ export default function Home() {
   useEffect(() => () => { if (refreshTimer.current) clearTimeout(refreshTimer.current); }, []);
 
   async function runSearch(q: string, who: PublicUser | null = user, quiet: boolean | "retry" = false) {
-    if (!who) {
-      setAuthRole("investor");
-      acc.setShowAuth(true);
-      return;
-    }
     runSearchRef.current = (silent) => runSearch(q, who, silent);
     if (!quiet) {
       setLoading(true);
@@ -76,6 +72,13 @@ export default function Home() {
         body: JSON.stringify({ query: q, type, maxPrice, currency, minBedrooms }),
       });
       const data = await res.json().catch(() => ({ error: "The search failed. Please try again." }));
+      if (res.status === 401 && data.code === "login_required") {
+        setError(data.error);
+        setAuthRole("investor");
+        acc.setShowAuth(true);
+        return;
+      }
+      if (typeof data.guestSearchesLeft === "number") setGuestLeft(data.guestSearchesLeft);
       if (res.status === 402) {
         setNeedsUpgrade(data.code === "free_limit");
         setError(data.error);
@@ -180,7 +183,13 @@ export default function Home() {
           )}
 
           {!user && acc.checked && (
-            <p className="muted small">🎁 3 free searches for investors. Then $5/month for Pro.</p>
+            <p className="muted small">
+              {guestLeft === null
+                ? "🎁 Try it now: 3 free searches, no account needed."
+                : guestLeft > 0
+                  ? `🎁 ${guestLeft} free search${guestLeft === 1 ? "" : "es"} left without an account.`
+                  : "Create a free account to keep searching."}
+            </p>
           )}
 
           {error && (
