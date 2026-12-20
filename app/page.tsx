@@ -185,7 +185,7 @@ export default function Home() {
           {!user && acc.checked && (
             <p className="muted small">
               {guestLeft === null
-                ? "🎁 Try it now: 3 free searches, no account needed."
+                ? "🎁 Try it now: 3 free searches, no account needed. Sellers' contacts with Pro ($5/month)."
                 : guestLeft > 0
                   ? `🎁 ${guestLeft} free search${guestLeft === 1 ? "" : "es"} left without an account.`
                   : "Create a free account to keep searching."}
@@ -207,6 +207,17 @@ export default function Home() {
                   ? `${exact.length} propert${exact.length === 1 ? "y" : "ies"} found${placeInfo.name ? ` in ${placeInfo.name}` : ""}`
                   : `No properties${placeInfo.name ? ` in ${placeInfo.name}` : ""} for this search yet.`}
             </p>
+          )}
+
+          {results.some((r) => r.contactsLocked) && !loading && (
+            <div className="notice">
+              <p>🔒 <b>Want to talk to the sellers?</b> WhatsApp, phone, e-mail, full address and the original listing are only for <b>Pro</b> members ($5/month).</p>
+              {user ? (
+                <button className="btn primary sm" onClick={acc.upgrade}>Go Pro</button>
+              ) : (
+                <button className="btn primary sm" onClick={() => { setAuthRole("investor"); acc.setShowAuth(true); }}>Create a free account to go Pro</button>
+              )}
+            </div>
           )}
 
           {collecting && !loading && (
