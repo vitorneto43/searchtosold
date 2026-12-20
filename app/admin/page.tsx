@@ -5,6 +5,7 @@ import AuthModal from "@/components/AuthModal";
 import Nav from "@/components/Nav";
 import { useAccount } from "@/components/useAccount";
 import type { Source } from "@/lib/sources";
+import type { UserStats } from "@/lib/users";
 
 export default function Admin() {
   const acc = useAccount();
@@ -89,6 +90,8 @@ export default function Admin() {
                 </p>
               </div>
             </div>
+
+            <UserStatsPanel />
 
             <SupportInbox />
 
@@ -182,6 +185,45 @@ function SupportInbox() {
           </div>
         ))
       )}
+    </section>
+  );
+}
+
+/** Quantas contas existem, quem volta ao site e a receita estimada do Pro. */
+function UserStatsPanel() {
+  const [d, setD] = useState<{ stats: UserStats; proPriceCents: number } | null>(null);
+  const [err, setErr] = useState("");
+  useEffect(() => {
+    fetch("/api/admin/stats", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((j) => (j.stats ? setD(j) : setErr(j.error ?? "Falhou.")))
+      .catch(() => setErr("Falhou."));
+  }, []);
+  if (err) return <p className="notice">Usuários: {err}</p>;
+  if (!d) return <p className="muted small">Contando usuários…</p>;
+  const s = d.stats;
+  const price = d.proPriceCents / 100;
+  const conv = s.total ? (s.pro / s.total) * 100 : 0;
+  const max = Math.max(1, ...s.byDay.map((x) => x.count));
+  return (
+    <section className="pform" style={{ marginBottom: 20 }}>
+      <h2>👥 Usuários</h2>
+      <div className="stats">
+        <div><b>{s.total}</b><span>contas criadas</span></div>
+        <div><b>{s.pro}</b><span>assinantes Pro ({conv.toFixed(1)}%)</span></div>
+        <div><b>US$ {(s.pro * price).toFixed(2)}</b><span>receita/mês estimada</span></div>
+        <div><b>{s.active7d}</b><span>entraram nos últimos 7 dias</span></div>
+      </div>
+      <p className="small">
+        Novas contas: <b>{s.signupsToday}</b> hoje · <b>{s.signups7d}</b> em 7 dias · <b>{s.signups30d}</b> em 30 dias ·
+        {" "}{s.agencies} imobiliárias e {s.investors} investidores · {s.active30d} entraram em 30 dias
+      </p>
+      <div style={{ display: "flex", alignItems: "flex-end", gap: 2, height: 60, marginTop: 8 }} title="Cadastros por dia (30 dias)">
+        {s.byDay.map((x) => (
+          <div key={x.day} title={`${x.day}: ${x.count}`} style={{ flex: 1, background: "var(--accent, #4f7cff)", opacity: x.count ? 1 : 0.15, height: `${Math.max(4, (x.count / max) * 100)}%`, borderRadius: 2 }} />
+        ))}
+      </div>
+      <p className="muted small">Cadastros por dia nos últimos 30 dias. &quot;Entraram&quot; só conta a partir de hoje ({s.neverSeen} contas ainda não voltaram desde então).</p>
     </section>
   );
 }

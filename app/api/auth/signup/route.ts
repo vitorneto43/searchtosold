@@ -1,5 +1,5 @@
 import bcrypt from "bcryptjs";
-import { createUser, toPublic, updateUser } from "@/lib/users";
+import { createUser, toPublic, touchUser, updateUser } from "@/lib/users";
 import { LEGAL_UPDATED } from "@/lib/legal";
 import { authConfigured, startSession } from "@/lib/session";
 import { cleanPhone } from "@/lib/contacts";
@@ -51,5 +51,6 @@ async function signup(req: Request) {
   // Proof of consent (LGPD art. 8): when the terms and privacy policy were accepted, and which version.
   await updateUser(user.id, { termsAcceptedAt: new Date().toISOString(), termsVersion: LEGAL_UPDATED });
   await startSession(user.id);
+  await touchUser(user, true);
   return Response.json({ user: await toPublic(user) });
 }

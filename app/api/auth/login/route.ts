@@ -1,5 +1,5 @@
 import bcrypt from "bcryptjs";
-import { getUserByEmail, toPublic } from "@/lib/users";
+import { getUserByEmail, toPublic, touchUser } from "@/lib/users";
 import { authConfigured, startSession } from "@/lib/session";
 
 export async function POST(req: Request) {
@@ -15,5 +15,6 @@ export async function POST(req: Request) {
     return Response.json({ error: "Wrong e-mail or password." }, { status: 401 });
   }
   await startSession(user.id);
+  await touchUser(user, true);
   return Response.json({ user: await toPublic(user) });
 }

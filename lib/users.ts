@@ -34,6 +34,7 @@ export interface User {
   createdAt: string;
   termsAcceptedAt?: string;
   termsVersion?: string;
+  lastSeenAt?: string;
 }
 
 export interface PublicUser {
@@ -80,6 +81,7 @@ function fromHash(h: Record<string, unknown> | null): User | null {
     createdAt: String(h.createdAt ?? ""),
     termsAcceptedAt: h.termsAcceptedAt ? String(h.termsAcceptedAt) : undefined,
     termsVersion: h.termsVersion ? String(h.termsVersion) : undefined,
+    lastSeenAt: h.lastSeenAt ? String(h.lastSeenAt) : undefined,
   };
 }
 
@@ -181,4 +183,76 @@ export async function deleteUser(user: User): Promise<void> {
   const keys = [userKey(user.id), emailKey(user.email), monthKey(user.id)];
   if (user.stripeCustomerId) keys.push(customerKey(user.stripeCustomerId));
   await r.del(...keys);
+}
+
+/** Records that the user was on the site (at most once an hour), for the admin stats. */
+export async function touchUser(user: User, force = false): Promise<void> {
+  const last = user.lastSeenAt ? Date.parse(user.lastSeenAt) : 0;
+  if (!force && Date.now() - last < 60 * 60 * 1000) return;
+  await updateUser(user.id, { lastSeenAt: new Date().toISOString() }).catch(() => {});
+}
+
+export interface UserStats {
+  total: number;
+  pro: number;
+  agencies: number;
+  investors: number;
+  signupsToday: number;
+  signups7d: number;
+  signups30d: number;
+  active7d: number;
+  active30d: number;
+  neverSeen: number;
+  byDay: { day: string; count: number }[];
+}
+
+/** Counts every account (scans the user:email:* keys). Fine up to tens of thousands of users. */
+export async function userStats(): Promise<UserStats> {
+  const r = redis();
+  const ids: string[] = [];
+  let cursor: string | number = 0;
+  do {
+    const [next, keys] = (await r.scan(cursor, { match: "user:email:*", count: 1000 })) as [string | number, string[]];
+    cursor = next;
+    if (keys.length) {
+      const vals = await r.mget<(string | null)[]>(...keys);
+      for (const v of vals) if (v) ids.push(String(v));
+    }
+  } while (String(cursor) !== "0");
+
+  const rows: { plan?: unknown; role?: unknown; createdAt?: unknown; lastSeenAt?: unknown }[] = [];
+  for (let i = 0; i < ids.length; i += 200) {
+    const p = r.pipeline();
+    for (const id of ids.slice(i, i + 200)) p.hmget(userKey(id), "plan", "role", "createdAt", "lastSeenAt");
+    rows.push(...((await p.exec()) as typeof rows));
+  }
+
+  const now = Date.now();
+  const DAY = 86400000;
+  const today = new Date().toISOString().slice(0, 10);
+  const days = new Map<string, number>();
+  for (let i = 29; i >= 0; i--) days.set(new Date(now - i * DAY).toISOString().slice(0, 10), 0);
+  const s: UserStats = { total: 0, pro: 0, agencies: 0, investors: 0, signupsToday: 0, signups7d: 0, signups30d: 0, active7d: 0, active30d: 0, neverSeen: 0, byDay: [] };
+  for (const h of rows) {
+    if (!h) continue;
+    s.total++;
+    if (h.plan === "pro") s.pro++;
+    if (h.role === "agency") s.agencies++; else s.investors++;
+    const created = h.createdAt ? Date.parse(String(h.createdAt)) : NaN;
+    if (!isNaN(created)) {
+      const day = new Date(created).toISOString().slice(0, 10);
+      if (day === today) s.signupsToday++;
+      if (now - created < 7 * DAY) s.signups7d++;
+      if (now - created < 30 * DAY) s.signups30d++;
+      if (days.has(day)) days.set(day, days.get(day)! + 1);
+    }
+    const seen = h.lastSeenAt ? Date.parse(String(h.lastSeenAt)) : NaN;
+    if (isNaN(seen)) s.neverSeen++;
+    else {
+      if (now - seen < 7 * DAY) s.active7d++;
+      if (now - seen < 30 * DAY) s.active30d++;
+    }
+  }
+  s.byDay = [...days].map(([day, count]) => ({ day, count }));
+  return s;
 }
