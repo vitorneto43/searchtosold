@@ -2,12 +2,14 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { formatPrice, photo, typeLabel } from "@/lib/property-constants";
+import { formatPrice, photo } from "@/lib/property-constants";
+import { useT, type Key } from "@/lib/i18n";
 import type { PropertyWithAgency } from "./types";
 import ContactBox from "./ContactBox";
 
 export default function PropertyModal({ p, onClose }: { p: PropertyWithAgency; onClose: () => void }) {
   const [i, setI] = useState(0);
+  const { t } = useT();
   const n = p.images.length;
   return (
     <div className="modal-bg" onClick={onClose}>
@@ -36,19 +38,19 @@ export default function PropertyModal({ p, onClose }: { p: PropertyWithAgency; o
         <h2>{p.title}</h2>
         <p className="muted">📍 {[p.address, p.city, p.country].filter(Boolean).join(", ")}</p>
         <div className="specs">
-          <span>🏷️ {typeLabel(p.type)}</span>
-          {p.bedrooms !== null && <span>🛏️ {p.bedrooms} bedrooms</span>}
+          <span>🏷️ {t(`t_${p.type}` as Key)}</span>
+          {p.bedrooms !== null && <span>🛏️ {t("bedrooms", { n: p.bedrooms })}</span>}
           {p.area !== null && <span>📐 {p.area} m²</span>}
         </div>
         {p.description && <p className="desc">{p.description}</p>}
         <ContactBox p={p} />
         <div className="agency-box">
           <div>
-            <span className="muted small">{p.url ? "Found on" : "Listed by"}</span>
+            <span className="muted small">{p.url ? t("foundOn") : t("listedBy")}</span>
             <b>{p.agency.name}</b>
             <span className="muted small">{[p.agency.city, p.agency.country].filter(Boolean).join(", ")}</span>
           </div>
-          <Link className="btn sm" href={`/agency/${p.agency.id}`}>All properties from this agency →</Link>
+          <Link className="btn sm" href={`/agency/${p.agency.id}`}>{t("allFromAgency")}</Link>
         </div>
       </div>
     </div>

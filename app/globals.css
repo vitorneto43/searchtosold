@@ -185,3 +185,14 @@ details.pform summary { cursor: pointer; font-weight: 600; }
 .consent input { margin-top: 3px; width: auto !important; flex: 0 0 auto; }
 .consent span { flex: 1; }
 .legal .panel p { margin: 0; }
+
+/* language, how it works, trust */
+.lang-pick { width: auto; padding: 6px 8px; border-radius: 10px; font-size: .8rem; background: transparent; }
+.how { margin-top: 26px; }
+.how-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.how-grid > div { padding: 14px; border: 1px solid var(--stroke); border-radius: 14px; background: var(--card); display: flex; flex-direction: column; gap: 4px; }
+.how-grid span { font-size: 1.4rem; }
+.how-grid p { margin: 0; }
+.trust { display: flex; gap: 12px; align-items: flex-start; margin-top: 16px; padding: 14px; border: 1px solid rgba(99,91,255,.45); border-radius: 14px; background: rgba(99,91,255,.08); }
+.trust svg { flex: none; margin-top: 2px; }
+.trust p { margin: 4px 0 0; }

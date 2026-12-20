@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { PublicUser } from "./types";
+import { useT } from "@/lib/i18n";
 
 export default function AuthModal({
   onClose,
@@ -12,6 +13,7 @@ export default function AuthModal({
   onDone: (user: PublicUser) => void;
   initialRole?: "investor" | "agency";
 }) {
+  const { t } = useT();
   const [mode, setMode] = useState<"signup" | "login">("signup");
   const [role, setRole] = useState<"investor" | "agency">(initialRole);
   const [f, setF] = useState({ name: "", email: "", password: "", agencyName: "", agencyCity: "", agencyCountry: "", agencyWebsite: "", agencyPhone: "" });
@@ -31,10 +33,10 @@ export default function AuthModal({
         body: JSON.stringify({ ...f, role, acceptTerms: accepted }),
       });
       const data = await res.json().catch(() => ({ error: `The server had a problem (error ${res.status}). Please try again in a moment.` }));
-      if (!res.ok) throw new Error(data.error ?? "Something went wrong.");
+      if (!res.ok) throw new Error(data.error ?? t("somethingWrong"));
       onDone(data.user);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong.");
+      setError(err instanceof Error ? err.message : t("somethingWrong"));
     } finally {
       setBusy(false);
     }
@@ -44,40 +46,40 @@ export default function AuthModal({
     <div className="modal-bg" onClick={onClose}>
       <form className="modal" onClick={(e) => e.stopPropagation()} onSubmit={submit}>
         <button type="button" className="modal-x" onClick={onClose} aria-label="Close">×</button>
-        <h2>{mode === "signup" ? "Create your free account" : "Welcome back"}</h2>
+        <h2>{mode === "signup" ? t("createFree") : t("welcomeBack")}</h2>
         {mode === "signup" && (
           <div className="tabs">
             <button type="button" className={role === "investor" ? "on" : ""} onClick={() => setRole("investor")}>
-              I&apos;m an investor
+              {t("imInvestor")}
             </button>
             <button type="button" className={role === "agency" ? "on" : ""} onClick={() => setRole("agency")}>
-              I&apos;m a real-estate agency
+              {t("imAgency")}
             </button>
           </div>
         )}
         <p className="muted small">
           {mode === "login"
-            ? "Log in to continue."
+            ? t("loginToContinue")
             : role === "investor"
-              ? "Your first 3 searches are free. No card needed."
-              : "List your properties for free and reach investors worldwide."}
+              ? t("investorNote")
+              : t("agencyNote")}
         </p>
-        {mode === "signup" && <input placeholder="Your name" value={f.name} onChange={set("name")} autoComplete="name" />}
+        {mode === "signup" && <input placeholder={t("yourName")} value={f.name} onChange={set("name")} autoComplete="name" />}
         {mode === "signup" && role === "agency" && (
           <>
-            <input placeholder="Agency name*" required value={f.agencyName} onChange={set("agencyName")} />
+            <input placeholder={t("agencyName")} required value={f.agencyName} onChange={set("agencyName")} />
             <div className="row2">
-              <input placeholder="City*" required value={f.agencyCity} onChange={set("agencyCity")} />
-              <input placeholder="Country*" required value={f.agencyCountry} onChange={set("agencyCountry")} />
+              <input placeholder={t("city")} required value={f.agencyCity} onChange={set("agencyCity")} />
+              <input placeholder={t("country")} required value={f.agencyCountry} onChange={set("agencyCountry")} />
             </div>
-            <input placeholder="WhatsApp / phone for investors (with country code)" value={f.agencyPhone} onChange={set("agencyPhone")} />
-            <input placeholder="Website (https://...)" value={f.agencyWebsite} onChange={set("agencyWebsite")} />
+            <input placeholder={t("agencyPhone")} value={f.agencyPhone} onChange={set("agencyPhone")} />
+            <input placeholder={t("website")} value={f.agencyWebsite} onChange={set("agencyWebsite")} />
           </>
         )}
-        <input type="email" placeholder="E-mail" required value={f.email} onChange={set("email")} autoComplete="email" />
+        <input type="email" placeholder={t("email")} required value={f.email} onChange={set("email")} autoComplete="email" />
         <input
           type="password"
-          placeholder="Password (8+ characters)"
+          placeholder={t("password")}
           required
           minLength={8}
           value={f.password}
@@ -88,19 +90,19 @@ export default function AuthModal({
           <label className="consent">
             <input type="checkbox" required checked={accepted} onChange={(e) => setAccepted(e.target.checked)} />
             <span>
-              I am 18 or older and I agree to the <a href="/terms" target="_blank" rel="noopener">Terms of Use</a> and the{" "}
-              <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a>.
+              {t("consentA")} <a href="/terms" target="_blank" rel="noopener">{t("terms")}</a> {t("and")}{" "}
+              <a href="/privacy" target="_blank" rel="noopener">{t("privacy")}</a>.
             </span>
           </label>
         )}
         {error && <p className="error">{error}</p>}
         <button className="btn primary" disabled={busy}>
-          {busy ? "Please wait…" : mode === "signup" ? "Create account" : "Log in"}
+          {busy ? t("wait") : mode === "signup" ? t("createAccount") : t("logIn")}
         </button>
         <p className="muted small">
-          {mode === "signup" ? "Already have an account? " : "New to Search to Sold? "}
+          {mode === "signup" ? t("haveAccount") : t("newHere")}{" "}
           <button type="button" className="linkish" onClick={() => setMode(mode === "signup" ? "login" : "signup")}>
-            {mode === "signup" ? "Log in" : "Create an account"}
+            {mode === "signup" ? t("logIn") : t("createAnAccount")}
           </button>
         </p>
       </form>

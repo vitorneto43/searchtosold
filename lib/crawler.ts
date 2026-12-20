@@ -35,9 +35,24 @@ export async function fetchText(url: string, timeoutMs = 15000): Promise<{ statu
       const { gunzipSync } = await import("zlib");
       bytes = new Uint8Array(gunzipSync(bytes));
     }
-    return { status: res.status, text: new TextDecoder("utf-8").decode(bytes), type, finalUrl: res.url || url };
+    return { status: res.status, text: decodeHtml(bytes, type), type, finalUrl: res.url || url };
   } catch {
     return null;
+  }
+}
+
+/** Many older sites (common in Brazil and Latin America) are in ISO-8859-1 / Windows-1252, not UTF-8: "Ã§" instead of "ç". */
+function decodeHtml(bytes: Uint8Array, type: string): string {
+  const head = new TextDecoder("latin1").decode(bytes.slice(0, 4000));
+  let charset = (type.match(/charset=["']?([\w-]+)/i)?.[1] ?? head.match(/<meta[^>]+charset=["']?([\w-]+)/i)?.[1] ?? "utf-8").toLowerCase();
+  if (charset === "iso-8859-1" || charset === "latin1") charset = "windows-1252";
+  try {
+    const text = new TextDecoder(charset).decode(bytes);
+    // Declared UTF-8 but full of replacement characters: it was really Latin-1.
+    if (charset.startsWith("utf") && (text.match(/\uFFFD/g)?.length ?? 0) > 20) return new TextDecoder("windows-1252").decode(bytes);
+    return text;
+  } catch {
+    return new TextDecoder("utf-8").decode(bytes);
   }
 }
 
@@ -285,6 +300,16 @@ export function readVisible(html: string, url: string, fallbackCurrency: string)
     currency ||= fallbackCurrency;
     prices.push({ value, currency, at: m.index!, monthly: PER_MONTH_AFTER.test(after) });
   }
+  // Brazilian / Portuguese short forms: "R$ 450 mil", "R$ 1,2 milhão", "R$ 2 milhões".
+  for (const m of text.matchAll(/R\$\s?(\d{1,3}(?:[.,]\d{1,3})?)\s?(mil|milh[ãa]o|milh[õo]es)\b/gi)) {
+    const base = Number(m[1].replace(/\./g, "").replace(",", "."));
+    if (!Number.isFinite(base)) continue;
+    const value = Math.round(base * (/^mil$/i.test(m[2]) ? 1_000 : 1_000_000));
+    const before = text.slice(Math.max(0, m.index! - 25), m.index);
+    if (value < 1000 || NOT_PRICE_BEFORE.test(before)) continue;
+    prices.push({ value, currency: "BRL", at: m.index!, monthly: false });
+  }
+  prices.sort((a, b) => a.at - b.at);
   const distinct = new Set(prices.map((p) => p.value));
   const h1At = h1 ? text.indexOf(h1.slice(0, 40)) : -1;
   // The main price: the first one after the title (or the first on the page).

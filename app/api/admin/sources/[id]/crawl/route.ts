@@ -11,6 +11,6 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
   const { id } = await params;
   const src = await getSource(id);
   if (!src) return Response.json({ error: "Not found." }, { status: 404 });
-  const result = await crawlSource({ ...src, maxPages: Math.min(src.maxPages, 25) }, { deadline: Date.now() + 50_000 });
+  const result = await crawlSource({ ...src, maxPages: Math.min(src.maxPages, 25) }, { deadline: Date.now() + 40_000 });
   return Response.json({ result });
 }

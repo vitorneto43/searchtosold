@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { formatPrice, photo, typeLabel } from "@/lib/property-constants";
+import { formatPrice, photo } from "@/lib/property-constants";
+import { useT, type Key } from "@/lib/i18n";
 import type { PropertyWithAgency } from "./types";
 
 export default function PropertyCard({
@@ -19,7 +20,8 @@ export default function PropertyCard({
   showAgency?: boolean;
 }) {
   const [img, setImg] = useState(0);
-  const facts = [typeLabel(p.type), p.bedrooms !== null && `${p.bedrooms} bd`, p.area !== null && `${p.area} m²`].filter(Boolean).join(" · ");
+  const { t } = useT();
+  const facts = [t(`t_${p.type}` as Key), p.bedrooms !== null && t("bd", { n: p.bedrooms }), p.area !== null && `${p.area} m²`].filter(Boolean).join(" · ");
   return (
     <article className={`prop${active ? " active" : ""}`} onMouseEnter={onSelect} onClick={onOpen}>
       <div className="prop-img">
@@ -29,7 +31,7 @@ export default function PropertyCard({
           <div className="noimg">🏠</div>
         )}
         {p.images.length > 1 && <span className="count">📷 {p.images.length}</span>}
-        {p.similar && <span className="similar">Similar</span>}
+        {p.similar && <span className="similar">{t("similar")}</span>}
       </div>
       <div className="prop-body">
         <div className="prop-price">{formatPrice(p.price, p.currency)}</div>
@@ -37,9 +39,9 @@ export default function PropertyCard({
         <p className="muted small">📍 {[p.city, p.country].join(", ")}</p>
         {facts && <p className="facts">{facts}</p>}
         {p.contactsLocked ? (
-          p.hasContact && <p className="contact-hint small">🔒 Contact available with Pro</p>
+          p.hasContact && <p className="contact-hint small">{t("contactPro")}</p>
         ) : (p.contact?.whatsapp || p.contact?.phone || p.agency.whatsapp || p.agency.phone || p.contact?.email || p.agency.email) && (
-          <p className="contact-hint small">💬 Contact available</p>
+          <p className="contact-hint small">{t("contactAvail")}</p>
         )}
         {showAgency && (
           <Link className="agency-link small" href={`/agency/${p.agency.id}`} onClick={(e) => e.stopPropagation()}>

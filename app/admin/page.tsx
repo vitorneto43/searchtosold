@@ -37,7 +37,7 @@ export default function Admin() {
     setMsg(`Procurando imobiliárias em ${city}…`);
     const { ok, d } = await call("/api/admin/discover", { city });
     setBusy("");
-    setMsg(ok ? `${city}: ${d.found} imobiliárias com site encontradas, ${d.added} novas. O robô vai ler os sites delas.` : d.error);
+    setMsg(ok ? `${city}: ${d.found} imobiliárias com site encontradas, ${d.added} novas. O robô vai ler os sites delas.${d.tip ?? ""}` : d.error);
     load();
   }
 

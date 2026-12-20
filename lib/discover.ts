@@ -49,19 +49,26 @@ export interface FoundAgency {
   email: string;
 }
 
-export async function agenciesNear(place: Place, radius = RADIUS_M): Promise<FoundAgency[]> {
+export async function agenciesNear(place: Place, radius = RADIUS_M, budgetMs = 40_000): Promise<FoundAgency[]> {
+  // All servers together must fit inside Vercel's 60-second limit (before, 4 slow servers x 22 s ended in a timeout error).
+  const until = Date.now() + budgetMs;
   const around = `(around:${radius},${place.lat},${place.lng})`;
-  const q = `[out:json][timeout:20];(nwr["office"="estate_agent"]${around};nwr["shop"="estate_agent"]${around};nwr["office"="real_estate_agent"]${around};nwr["office"="real_estate"]${around};);out tags 500;`;
+  const q = `[out:json][timeout:15];(nwr["office"="estate_agent"]${around};nwr["shop"="estate_agent"]${around};nwr["office"="real_estate_agent"]${around};nwr["office"="real_estate"]${around};);out tags 500;`;
   let data: { elements?: { tags?: Record<string, string> }[] } | null = null;
   let lastErr: unknown = null;
   const errors: string[] = [];
   for (const server of OVERPASS) {
+    const left = until - Date.now();
+    if (left < 3_000) {
+      errors.push("time budget used up");
+      break;
+    }
     try {
       const res = await fetch(server, {
         method: "POST",
         headers: { ...OSM_HEADERS, "Content-Type": "application/x-www-form-urlencoded" },
         body: "data=" + encodeURIComponent(q),
-        signal: AbortSignal.timeout(22_000),
+        signal: AbortSignal.timeout(Math.min(18_000, left)),
       });
       const body = await res.text();
       if (!res.ok || !body.trimStart().startsWith("{")) throw new Error(`${server} HTTP ${res.status}: ${body.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 160)}`);

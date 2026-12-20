@@ -8,19 +8,21 @@ import Footer from "@/components/Footer";
 import PropertyCard from "@/components/PropertyCard";
 import PropertyModal from "@/components/PropertyModal";
 import { useAccount } from "@/components/useAccount";
-import { CURRENCIES, PROPERTY_TYPES, typeLabel } from "@/lib/property-constants";
+import { CURRENCIES, PROPERTY_TYPES } from "@/lib/property-constants";
+import { useT, type Key } from "@/lib/i18n";
 import type { PropertyWithAgency, PublicUser } from "@/components/types";
 
 const GlobeView = dynamic(() => import("@/components/GlobeView"), {
   ssr: false,
-  loading: () => <div className="globe-wrap globe-loading">Loading globe…</div>,
+  loading: () => <div className="globe-wrap globe-loading">🌍…</div>,
 });
 
-const EXAMPLES = ["Apartments in Lisbon", "Beach house Florianópolis", "Land in Uruguay", "Commercial Dubai"];
+const EXAMPLES: Key[] = ["ex1", "ex2", "ex3", "ex4"];
 
 export default function Home() {
   const acc = useAccount();
   const { user } = acc;
+  const { t } = useT();
   const [authRole, setAuthRole] = useState<"investor" | "agency">("investor");
   const [query, setQuery] = useState("");
   const [type, setType] = useState("");
@@ -71,9 +73,9 @@ export default function Home() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ query: q, type, maxPrice, currency, minBedrooms }),
       });
-      const data = await res.json().catch(() => ({ error: "The search failed. Please try again." }));
+      const data = await res.json().catch(() => ({ error: t("searchFailed") }));
       if (res.status === 401 && data.code === "login_required") {
-        setError(data.error);
+        setError(t("loginRequired"));
         setAuthRole("investor");
         acc.setShowAuth(true);
         return;
@@ -81,7 +83,7 @@ export default function Home() {
       if (typeof data.guestSearchesLeft === "number") setGuestLeft(data.guestSearchesLeft);
       if (res.status === 402) {
         setNeedsUpgrade(data.code === "free_limit");
-        setError(data.error);
+        setError(data.code === "free_limit" ? t("freeLimit") : data.code === "pro_limit" ? t("proLimit") : data.error);
         return;
       }
       if (!res.ok) throw new Error(data.error);
@@ -101,8 +103,8 @@ export default function Home() {
       }
       const msg = err instanceof Error ? err.message : "";
       setError(msg === "Failed to fetch" || msg.includes("NetworkError") || msg.includes("Load failed")
-        ? "Connection problem. Check your internet and tap Search again."
-        : msg || "The search failed. Please try again.");
+        ? t("connectionProblem")
+        : msg || t("searchFailed"));
     } finally {
       setLoading(false);
     }
@@ -135,12 +137,9 @@ export default function Home() {
 
         <section className="panel">
           <h1>
-            Properties for sale <span className="grad">all over the world</span>
+            {t("heroA")} <span className="grad">{t("heroB")}</span>
           </h1>
-          <p className="muted">
-            Properties for sale from real-estate agency websites around the world, with photos, price and location.
-            Search, see them on the globe and open the most similar ones.
-          </p>
+          <p className="muted">{t("heroText")}</p>
 
           <form
             className="search"
@@ -150,79 +149,75 @@ export default function Home() {
             }}
           >
             <input
-              placeholder="City, country or what you are looking for (e.g. apartment Lisbon)"
+              placeholder={t("searchPlaceholder")}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               maxLength={300}
             />
             <div className="filters">
               <select value={type} onChange={(e) => setType(e.target.value)} aria-label="Property type">
-                <option value="">Any type</option>
-                {PROPERTY_TYPES.map((t) => <option key={t} value={t}>{typeLabel(t)}</option>)}
+                <option value="">{t("anyType")}</option>
+                {PROPERTY_TYPES.map((pt) => <option key={pt} value={pt}>{t(`t_${pt}` as Key)}</option>)}
               </select>
               <div className="price-filter">
-                <input type="number" min={0} placeholder="Max price" value={maxPrice} onChange={(e) => setMaxPrice(e.target.value)} />
+                <input type="number" min={0} placeholder={t("maxPrice")} value={maxPrice} onChange={(e) => setMaxPrice(e.target.value)} />
                 <select value={currency} onChange={(e) => setCurrency(e.target.value)} aria-label="Currency">
                   {CURRENCIES.map((c) => <option key={c}>{c}</option>)}
                 </select>
               </div>
               <select value={minBedrooms} onChange={(e) => setMinBedrooms(e.target.value)} aria-label="Bedrooms">
-                <option value="">Any bedrooms</option>
-                {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}+ bedrooms</option>)}
+                <option value="">{t("anyBedrooms")}</option>
+                {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{t("bedroomsPlus", { n })}</option>)}
               </select>
             </div>
-            <button className="btn primary" disabled={loading}>{loading ? "Searching…" : "Search properties"}</button>
+            <button className="btn primary" disabled={loading}>{loading ? t("searching") : t("searchBtn")}</button>
           </form>
 
           {!searched && !loading && (
             <div className="examples">
               {EXAMPLES.map((ex) => (
-                <button key={ex} className="chip" onClick={() => { setQuery(ex); runSearch(ex); }}>{ex}</button>
+                <button key={ex} className="chip" onClick={() => { setQuery(t(ex)); runSearch(t(ex)); }}>{t(ex)}</button>
               ))}
             </div>
           )}
 
           {!user && acc.checked && (
             <p className="muted small">
-              {guestLeft === null
-                ? "🎁 Try it now: 3 free searches, no account needed. Sellers' contacts with Pro ($5/month)."
-                : guestLeft > 0
-                  ? `🎁 ${guestLeft} free search${guestLeft === 1 ? "" : "es"} left without an account.`
-                  : "Create a free account to keep searching."}
+              {guestLeft === null ? t("guestHint") : guestLeft > 0 ? t("guestLeft", { n: guestLeft }) : t("guestNone")}
             </p>
           )}
 
           {error && (
             <div className="error-box">
               <p>{error}</p>
-              {needsUpgrade && <button className="btn primary" onClick={acc.upgrade}>Unlock Pro for $5/month</button>}
+              {needsUpgrade && <button className="btn primary" onClick={acc.upgrade}>{t("unlockPro")}</button>}
             </div>
           )}
 
           {searched && !loading && (
             <p className="muted small">
               {placeInfo.unknown
-                ? "We could not find this place on the map. Check the spelling (e.g. \"Madrid, Spain\")."
+                ? t("unknownPlace")
                 : exact.length
-                  ? `${exact.length} propert${exact.length === 1 ? "y" : "ies"} found${placeInfo.name ? ` in ${placeInfo.name}` : ""}`
-                  : `No properties${placeInfo.name ? ` in ${placeInfo.name}` : ""} for this search yet.`}
+                  ? placeInfo.name ? t("foundIn", { place: placeInfo.name, n: exact.length }) : t("found", { n: exact.length })
+                  : placeInfo.name ? t("noneIn", { place: placeInfo.name }) : t("noneYet")}
             </p>
           )}
 
           {results.some((r) => r.contactsLocked) && !loading && (
             <div className="notice">
-              <p>🔒 <b>Want to talk to the sellers?</b> WhatsApp, phone, e-mail, full address and the original listing are only for <b>Pro</b> members ($5/month).</p>
+              <p>🔒 <b>{t("lockedTitle")}</b> {t("lockedText")}</p>
               {user ? (
-                <button className="btn primary sm" onClick={acc.upgrade}>Go Pro</button>
+                <button className="btn primary sm" onClick={acc.upgrade}>{t("goPro")}</button>
               ) : (
-                <button className="btn primary sm" onClick={() => { setAuthRole("investor"); acc.setShowAuth(true); }}>Create a free account to go Pro</button>
+                <button className="btn primary sm" onClick={() => { setAuthRole("investor"); acc.setShowAuth(true); }}>{t("createToPro")}</button>
               )}
             </div>
           )}
 
           {collecting && !loading && (
             <p className="notice collecting">
-              🤖 Our robot is collecting properties in this area right now. New ones show up here by themselves in about a minute.
+              {t("collecting")}
             </p>
           )}
 
@@ -235,7 +230,7 @@ export default function Home() {
 
           {similar.length > 0 && (
             <>
-              <h2 className="sub">Similar properties</h2>
+              <h2 className="sub">{t("similarTitle")}</h2>
               <div className="grid">
                 {similar.map((p) => {
                   const i = results.indexOf(p);
@@ -246,17 +241,35 @@ export default function Home() {
           )}
 
           {searched && !results.length && !loading && (
-            <p className="muted">Try another city, a wider price, or remove the filters.</p>
+            <p className="muted">{t("tryAnother")}</p>
           )}
 
+          <section className="how">
+            <h2 className="sub">{t("howTitle")}</h2>
+            <div className="how-grid">
+              <div><span>🔎</span><b>{t("how1t")}</b><p className="muted small">{t("how1")}</p></div>
+              <div><span>🔒</span><b>{t("how2t")}</b><p className="muted small">{t("how2")}</p></div>
+              <div><span>🏢</span><b>{t("how3t")}</b><p className="muted small">{t("how3")}</p></div>
+              <div><span>🌍</span><b>{t("how4t")}</b><p className="muted small">{t("how4")}</p></div>
+            </div>
+          </section>
+
           <div className="agency-cta">
-            <b>Are you a real-estate agency?</b>
-            <p className="muted small">List your properties for free and show them to investors from all over the world.</p>
+            <b>🏢 {t("agencyTitle")}</b>
+            <p className="muted small">{t("agencyText")}</p>
             {user?.role === "agency" ? (
-              <a className="btn sm" href="/dashboard">Go to my properties →</a>
+              <a className="btn sm" href="/dashboard">{t("agencyGo")}</a>
             ) : (
-              <button className="btn sm" onClick={() => { setAuthRole("agency"); acc.setShowAuth(true); }}>List my properties</button>
+              <button className="btn primary sm" onClick={() => { setAuthRole("agency"); acc.setShowAuth(true); }}>{t("agencyBtn")}</button>
             )}
+          </div>
+
+          <div className="trust">
+            <svg width="44" height="20" viewBox="0 0 44 20" aria-hidden="true"><rect width="44" height="20" rx="5" fill="#635bff" /><text x="22" y="14" textAnchor="middle" fontSize="11" fontWeight="700" fill="#fff" fontFamily="system-ui, sans-serif">stripe</text></svg>
+            <div>
+              <b>🔐 {t("stripeTitle")}</b>
+              <p className="muted small">{t("stripeText")}</p>
+            </div>
           </div>
         </section>
       </main>
