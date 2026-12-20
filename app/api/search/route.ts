@@ -8,7 +8,7 @@ import { fold, readPlace } from "@/lib/places";
 import { after } from "next/server";
 import { discoverAround } from "@/lib/discover";
 import { crawlDue } from "@/lib/crawler";
-import { reserveGuestSearch, guestRepeatId } from "@/lib/guest";
+import { reserveGuestSearch, guestId } from "@/lib/guest";
 import { GUEST_SEARCHES } from "@/lib/config";
 
 // The search answers right away; collecting more listings around the place continues for up to a minute after.
@@ -63,9 +63,10 @@ export async function POST(req: Request) {
 
   // Visitors without an account: a few free searches, then they must log in.
   if (!user) {
-    const repeatKey = `recent:${await guestRepeatId()}:${searchHash}`;
+    const gid = await guestId();
+    const repeatKey = `recent:g-${gid}:${searchHash}`;
     const repeat = !!(await redis().get(repeatKey));
-    const reservation = repeat ? null : await reserveGuestSearch(req);
+    const reservation = repeat ? null : await reserveGuestSearch(req, gid);
     if (reservation && !reservation.ok) {
       return Response.json(
         { error: `You used your ${GUEST_SEARCHES} free searches. Create a free account to keep searching.`, code: "login_required" },

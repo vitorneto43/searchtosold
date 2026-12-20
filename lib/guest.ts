@@ -7,7 +7,7 @@ const COOKIE = "sts_guest";
 // Extra guard so clearing cookies does not give unlimited searches: per network (IP) per day.
 const IP_DAILY_LIMIT = GUEST_SEARCHES * 4;
 
-async function guestId(): Promise<string> {
+export async function guestId(): Promise<string> {
   const jar = await cookies();
   let id = jar.get(COOKIE)?.value;
   if (!id || !/^[0-9a-f-]{36}$/.test(id)) {
@@ -26,9 +26,8 @@ export type GuestReservation =
   | { ok: false };
 
 /** Visitors without an account get GUEST_SEARCHES searches, then must log in. */
-export async function reserveGuestSearch(req: Request): Promise<GuestReservation> {
+export async function reserveGuestSearch(req: Request, id: string): Promise<GuestReservation> {
   const r = redis();
-  const id = await guestId();
   const key = `guest:${id}`;
   const ipKey = `guestip:${createHash("sha256").update(ipOf(req)).digest("hex").slice(0, 24)}:${new Date().toISOString().slice(0, 10)}`;
   const used = await r.incr(key);
@@ -47,7 +46,3 @@ export async function reserveGuestSearch(req: Request): Promise<GuestReservation
   return { ok: true, left: GUEST_SEARCHES - used, refund: async () => { await r.decr(key); await r.decr(ipKey); } };
 }
 
-/** Key that identifies the visitor for the free "repeat the same search" rule. */
-export async function guestRepeatId(): Promise<string> {
-  return `g-${await guestId()}`;
-}
