@@ -43,6 +43,9 @@ export interface Property {
 export interface PropertyWithAgency extends Property {
   agency: Agency;
   similar?: boolean;
+  /** Set for visitors and free accounts: the contact details were removed (Pro only). */
+  contactsLocked?: boolean;
+  hasContact?: boolean;
 }
 
 export type PropertyInput = Omit<Property, "id" | "agencyId" | "createdAt" | "updatedAt" | "url" | "seenAt">;

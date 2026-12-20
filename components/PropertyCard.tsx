@@ -36,7 +36,9 @@ export default function PropertyCard({
         <h3>{p.title}</h3>
         <p className="muted small">📍 {[p.city, p.country].join(", ")}</p>
         {facts && <p className="facts">{facts}</p>}
-        {(p.contact?.whatsapp || p.contact?.phone || p.agency.whatsapp || p.agency.phone || p.contact?.email || p.agency.email) && (
+        {p.contactsLocked ? (
+          p.hasContact && <p className="contact-hint small">🔒 Contact available with Pro</p>
+        ) : (p.contact?.whatsapp || p.contact?.phone || p.agency.whatsapp || p.agency.phone || p.contact?.email || p.agency.email) && (
           <p className="contact-hint small">💬 Contact available</p>
         )}
         {showAgency && (

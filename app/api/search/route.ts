@@ -10,6 +10,7 @@ import { discoverAround } from "@/lib/discover";
 import { crawlDue } from "@/lib/crawler";
 import { reserveGuestSearch, guestId } from "@/lib/guest";
 import { GUEST_SEARCHES } from "@/lib/config";
+import { gate } from "@/lib/contact-gate";
 
 // The search answers right away; collecting more listings around the place continues for up to a minute after.
 export const maxDuration = 60;
@@ -77,7 +78,7 @@ export async function POST(req: Request) {
       const results = await searchListings(filters);
       const collecting = collectAround(filters.near, results.filter((r) => !r.similar).length);
       await redis().set(repeatKey, 1, { ex: 900 });
-      return Response.json({ results, collecting, unknownPlace: false, place: placeName, user: null, guestSearchesLeft: reservation?.ok ? reservation.left : undefined });
+      return Response.json({ results: gate(user, results), collecting, unknownPlace: false, place: placeName, user: null, guestSearchesLeft: reservation?.ok ? reservation.left : undefined });
     } catch (err) {
       if (reservation?.ok) await reservation.refund();
       console.error("search failed", err);
@@ -103,7 +104,7 @@ export async function POST(req: Request) {
       const fresh = await getUser(user.id);
       const collecting = collectAround(filters.near, results.filter((r) => !r.similar).length);
       await redis().set(repeatKey, 1, { ex: 900 });
-      return Response.json({ results, collecting, unknownPlace: !!place?.unknown, place: place?.near ? [place.city, place.country].filter(Boolean).join(", ") : null, user: fresh ? await toPublic(fresh) : null });
+      return Response.json({ results: gate(user, results), collecting, unknownPlace: !!place?.unknown, place: place?.near ? [place.city, place.country].filter(Boolean).join(", ") : null, user: fresh ? await toPublic(fresh) : null });
     } catch (err) {
       await reservation.refund();
       console.error("search failed", err);
@@ -112,5 +113,5 @@ export async function POST(req: Request) {
   }
   const results = await searchListings(filters);
   const collecting = collectAround(filters.near, results.filter((r) => !r.similar).length);
-  return Response.json({ results, collecting, unknownPlace: !!place?.unknown, place: place?.near ? [place.city, place.country].filter(Boolean).join(", ") : null, user: await toPublic(user) });
+  return Response.json({ results: gate(user, results), collecting, unknownPlace: !!place?.unknown, place: place?.near ? [place.city, place.country].filter(Boolean).join(", ") : null, user: await toPublic(user) });
 }
