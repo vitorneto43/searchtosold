@@ -9,7 +9,7 @@ export async function POST(req: Request) {
   try {
     const session = await stripe().billingPortal.sessions.create({
       customer: user.stripeCustomerId,
-      return_url: `${appOrigin(req)}/`,
+      return_url: `${appOrigin(req)}/search`,
     });
     return Response.json({ url: session.url });
   } catch (err) {

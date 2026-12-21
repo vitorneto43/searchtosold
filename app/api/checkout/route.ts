@@ -32,8 +32,8 @@ export async function POST(req: Request) {
       metadata: { userId: user.id },
       subscription_data: { metadata: { userId: user.id } },
       allow_promotion_codes: true,
-      success_url: `${origin}/?checkout=success`,
-      cancel_url: `${origin}/?checkout=cancelled`,
+      success_url: `${origin}/search?checkout=success`,
+      cancel_url: `${origin}/search?checkout=cancelled`,
     });
     return Response.json({ url: session.url });
   } catch (err) {

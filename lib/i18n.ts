@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { PAGES, PAGES_EN } from "./i18n-pages";
 
 /** The languages of the site. The visitor's browser language is used first; they can change it in the menu. */
 export const LANGS = [
@@ -17,6 +18,7 @@ export const LANGS = [
 export type Lang = (typeof LANGS)[number]["code"];
 
 const en = {
+  ...PAGES_EN,
   // nav
   login: "Log in / Sign up",
   logout: "Log out",
@@ -145,6 +147,7 @@ export type Key = keyof typeof en;
 type Dict = Record<Key, string>;
 
 const pt: Dict = {
+  ...PAGES.pt,
   login: "Entrar / Criar conta",
   logout: "Sair",
   myProperties: "Meus imóveis",
@@ -262,6 +265,7 @@ const pt: Dict = {
 };
 
 const es: Dict = {
+  ...PAGES.es,
   login: "Entrar / Registrarse",
   logout: "Salir",
   myProperties: "Mis propiedades",
@@ -379,6 +383,7 @@ const es: Dict = {
 };
 
 const fr: Dict = {
+  ...PAGES.fr,
   login: "Connexion / Inscription",
   logout: "Déconnexion",
   myProperties: "Mes biens",
@@ -496,6 +501,7 @@ const fr: Dict = {
 };
 
 const de: Dict = {
+  ...PAGES.de,
   login: "Anmelden / Registrieren",
   logout: "Abmelden",
   myProperties: "Meine Immobilien",
@@ -613,6 +619,7 @@ const de: Dict = {
 };
 
 const it: Dict = {
+  ...PAGES.it,
   login: "Accedi / Registrati",
   logout: "Esci",
   myProperties: "I miei immobili",
@@ -730,6 +737,7 @@ const it: Dict = {
 };
 
 const zh: Dict = {
+  ...PAGES.zh,
   login: "登录 / 注册",
   logout: "退出",
   myProperties: "我的房源",
@@ -847,6 +855,7 @@ const zh: Dict = {
 };
 
 const ja: Dict = {
+  ...PAGES.ja,
   login: "ログイン / 新規登録",
   logout: "ログアウト",
   myProperties: "自分の物件",

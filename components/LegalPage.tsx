@@ -6,7 +6,7 @@ export default function LegalPage({ title, updated, children }: { title: string;
     <>
       <header className="nav">
         <Link href="/" className="brand"><span className="logo">🌎</span> Search to Sold</Link>
-        <div className="nav-right"><Link className="btn sm" href="/">← Back to search</Link></div>
+        <div className="nav-right"><Link className="btn sm" href="/search">← Back to search</Link></div>
       </header>
       <main className="legal">
         <h1>{title}</h1>

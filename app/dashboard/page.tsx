@@ -43,7 +43,7 @@ export default function Dashboard() {
         {user && user.role !== "agency" && (
           <div className="empty">
             <h1>This area is for real-estate agencies</h1>
-            <p className="muted">Your account is an investor account. <a href="/">Go to the search</a>.</p>
+            <p className="muted">Your account is an investor account. <a href="/search">Go to the search</a>.</p>
           </div>
         )}
         {user?.role === "agency" && (

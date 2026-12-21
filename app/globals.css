@@ -196,3 +196,29 @@ details.pform summary { cursor: pointer; font-weight: 600; }
 .trust { display: flex; gap: 12px; align-items: flex-start; margin-top: 16px; padding: 14px; border: 1px solid rgba(99,91,255,.45); border-radius: 14px; background: rgba(99,91,255,.08); }
 .trust svg { flex: none; margin-top: 2px; }
 .trust p { margin: 4px 0 0; }
+
+/* home (sales) page and agencies page */
+.landing { max-width: 1080px; margin: 0 auto; padding: 24px 20px 40px; }
+.l-hero { text-align: center; padding: 40px 0 24px; }
+.l-hero h1 { font-size: clamp(30px, 5vw, 56px); line-height: 1.08; margin: 12px 0 16px; }
+.l-sub { color: var(--muted); font-size: clamp(16px, 2vw, 19px); max-width: 720px; margin: 0 auto 22px; }
+.l-live { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--stroke); background: var(--card); font-size: .85rem; margin: 0; }
+.l-live .dot { width: 8px; height: 8px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 4px rgba(34,197,94,.2); }
+.l-ctas { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-bottom: 10px; }
+.btn.big { padding: 15px 24px; font-size: 1.05rem; }
+.l-stats { margin: 8px 0 8px; }
+.l-block { margin-top: 40px; }
+.l-block h2 { font-size: clamp(22px, 3vw, 30px); margin: 0 0 8px; }
+.l-sample { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; margin-top: 14px; }
+.l-plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; margin-top: 14px; }
+.l-plan { padding: 20px; border: 1px solid var(--stroke); border-radius: 16px; background: var(--card); display: flex; flex-direction: column; gap: 6px; }
+.l-plan.pro { border-color: rgba(250,204,21,.6); box-shadow: 0 0 0 1px rgba(250,204,21,.25), 0 10px 40px rgba(250,204,21,.08); }
+.l-plan h3 { margin: 0; }
+.l-price { font-size: 1.8rem; font-weight: 800; color: var(--gold); margin: 0; }
+.l-plan ul { list-style: none; padding: 0; margin: 8px 0 14px; display: grid; gap: 8px; flex: 1; }
+.l-plan li.no { color: var(--muted); }
+.l-agency { padding: 22px; border-radius: 16px; border: 1px solid rgba(34,211,238,.35); background: rgba(34,211,238,.06); }
+.l-steps { display: grid; gap: 10px; padding-left: 22px; font-size: 1.05rem; }
+.l-final { text-align: center; margin: 48px 0 8px; }
+.l-final h2 { margin-bottom: 16px; }
+.landing .notice { margin: 16px 0 0; cursor: default; }

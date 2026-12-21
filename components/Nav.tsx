@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import type { PublicUser } from "./types";
 import LanguagePicker from "./LanguagePicker";
 import { useT } from "@/lib/i18n";
@@ -21,6 +22,7 @@ export default function Nav({
   onManage: () => void;
 }) {
   const { t } = useT();
+  const path = usePathname();
   return (
     <header className="nav">
       <Link href="/" className="brand">
@@ -28,6 +30,7 @@ export default function Nav({
       </Link>
       <div className="nav-right">
         <LanguagePicker />
+        {path !== "/search" && <Link className="btn sm hide-sm" href="/search">🌍 {t("searchBtn")}</Link>}
         {checked && user?.admin && (
           <>
             <Link className="btn sm" href="/admin">Admin</Link>
