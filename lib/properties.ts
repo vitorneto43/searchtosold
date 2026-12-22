@@ -289,7 +289,12 @@ export async function searchListings(
     // "Apartment Lisbon": apartments first, the rest of the city after them.
     const wanted = norm(f.query).split(/[^a-z0-9]+/).map((t) => SYN[t] ?? t).find((t) => (PROPERTY_TYPES as readonly string[]).includes(t));
     const typeFirst = (list: Property[]) => (wanted ? [...list.filter((p) => p.type === wanted), ...list.filter((p) => p.type !== wanted)] : list);
-    const pool = all.filter(passes);
+    // The same listing on two pages of an agency's site shows only once.
+    const seenAd = new Set<string>();
+    const pool = all.filter(passes).filter((p) => {
+      const k = [p.agencyId, norm(p.title), p.price, p.currency].join("|");
+      return seenAd.has(k) ? false : !!seenAd.add(k);
+    });
     const sameCountry = (p: Property) => !pl.country || norm(p.country) === norm(pl.country);
     if (pl.near && pl.city) {
       const near = pl.near;
