@@ -226,7 +226,8 @@ details.pform summary { cursor: pointer; font-weight: 600; }
 .landing .notice { margin: 16px 0 0; cursor: default; }
 a.prop { color: inherit; text-decoration: none; }
 .landing > h1 { font-size: clamp(26px, 5vw, 40px); line-height: 1.15; margin: 8px 0; text-wrap: balance; }
-.landing .stat .small-v { font-size: 1rem; line-height: 1.6; }
+.landing .stats b { font-size: 1.3rem; }
+.landing .stats b.small-v { font-size: .95rem; line-height: 1.5; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
 .chips .chip { text-decoration: none; padding: 10px 14px; }
 .chips .chip[aria-current] { color: var(--text); border: 1px solid var(--brand); }

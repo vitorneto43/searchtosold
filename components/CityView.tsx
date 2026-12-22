@@ -20,10 +20,10 @@ export default async function CityView({ city, type }: { city: City; type?: stri
       <h1>{title}</h1>
       <p className="muted">{t.desc(items.length, what, city.name, money(s.min, s.currency, l), money(s.median, s.currency, l))}</p>
       <section className="stats l-stats">
-        <div className="stat"><div className="v">{num(items.length)}</div><div className="muted small">{t.n}</div></div>
-        <div className="stat"><div className="v">{money(s.median, s.currency, l)}</div><div className="muted small">{t.med}</div></div>
-        <div className="stat"><div className="v small-v">{money(s.min, s.currency, l)} – {money(s.max, s.currency, l)}</div><div className="muted small">{t.range}</div></div>
-        {s.perM2 && <div className="stat"><div className="v">{money(s.perM2, s.currency, l)}</div><div className="muted small">{t.m2}</div></div>}
+        <div><b>{num(items.length)}</b><span>{t.n}</span></div>
+        <div><b>{money(s.median, s.currency, l)}</b><span>{t.med}</span></div>
+        <div><b className="small-v">{money(s.min, s.currency, l)} – {money(s.max, s.currency, l)}</b><span>{t.range}</span></div>
+        {s.perM2 && <div><b>{money(s.perM2, s.currency, l)}</b><span>{t.m2}</span></div>}
       </section>
       <p className="muted small">{t.note}</p>
       {typesOf(city).length > 0 && (
