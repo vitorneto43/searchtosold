@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 /** Live numbers and a few recent properties for the home page (no contact details). Cached for an hour. */
 export async function GET() {
   const r = redis();
-  const cached = await r.get("public-stats:v2");
+  const cached = await r.get("public-stats:v3");
   if (cached) return Response.json(cached);
 
   const ids = await r.zrange<string[]>("props:all", 0, 9999);
@@ -36,6 +36,6 @@ export async function GET() {
   const agencies = sources.filter((s) => s.listings > 0).length;
   const sample = gate(null, await withAgency(recent));
   const data = { properties: ids.length, agencies, countries: countries.size, sitesFound: sources.length, sample };
-  await r.set("public-stats:v2", data, { ex: 3600 });
+  await r.set("public-stats:v3", data, { ex: 3600 });
   return Response.json(data);
 }

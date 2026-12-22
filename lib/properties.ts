@@ -70,7 +70,8 @@ export function isLikelyRental(p: Pick<Property, "title" | "price" | "currency">
 
 /** Pages that list many properties ("290 imóveis à venda: Lisboa"), read by the robot as if they were one. */
 export function isCatalog(p: Pick<Property, "title">): boolean {
-  return /^\s*\d[\d.,]*\s+(im[oó]ve(l|is)|apartamentos|casas|terrenos|coberturas|salas|lojas|propiedades|inmuebles|pisos|viviendas|properties|homes|houses|apartments|listings|results|biens|annonces|appartements|maisons|immobili|appartamenti|case|annunci|immobilien|wohnungen|h[aä]user)\b/i.test(p.title);
+  if (/^\s*(flats|penthouses|villas|apartments|houses|homes|properties|apartamentos|casas|terrenos|im[oó]veis|coberturas|pisos|viviendas|appartements|maisons)\s+(for sale|[àa] venda|en venta|[àa] vendre)/i.test(p.title)) return true;
+  return /^\s*\d[\d.,]*\s+(im[oó]ve(l|is)|flats|penthouses|villas|apartamentos|casas|terrenos|coberturas|salas|lojas|propiedades|inmuebles|pisos|viviendas|properties|homes|houses|apartments|listings|results|biens|annonces|appartements|maisons|immobili|appartamenti|case|annunci|immobilien|wohnungen|h[aä]user)\b/i.test(p.title);
 }
 
 /** Takes out listings that turned out to be rentals (kept from before the robot learned to skip them). */
