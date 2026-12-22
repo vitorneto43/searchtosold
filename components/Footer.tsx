@@ -8,6 +8,7 @@ export default function Footer() {
   return (
     <footer className="footer muted small">
       <nav className="footer-links">
+        <Link href="/properties">{t("byCity")}</Link>
         <Link href="/privacy">{t("privacy")}</Link>
         <Link href="/terms">{t("terms")}</Link>
         <Link href="/support">{t("support")}</Link>

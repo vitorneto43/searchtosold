@@ -224,3 +224,13 @@ details.pform summary { cursor: pointer; font-weight: 600; }
 .l-final { text-align: center; margin: 48px 0 8px; }
 .l-final h2 { margin-bottom: 16px; }
 .landing .notice { margin: 16px 0 0; cursor: default; }
+a.prop { color: inherit; text-decoration: none; }
+.landing > h1 { font-size: clamp(26px, 5vw, 40px); line-height: 1.15; margin: 8px 0; text-wrap: balance; }
+.landing .stat .small-v { font-size: 1rem; line-height: 1.6; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
+.chips .chip { text-decoration: none; padding: 10px 14px; }
+.chips .chip[aria-current] { color: var(--text); border: 1px solid var(--brand); }
+.prop-page { max-width: 760px; }
+.prop-photos { display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x mandatory; margin-bottom: 12px; }
+.prop-photos img { height: 320px; max-width: 92%; object-fit: cover; border-radius: 14px; scroll-snap-align: start; flex: none; background: #020617; }
+.prop-page .desc { white-space: pre-line; margin-top: 18px; }

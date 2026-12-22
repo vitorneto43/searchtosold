@@ -231,6 +231,7 @@ function UserStatsPanel() {
 }
 
 const STEP_NAMES: [Step, string][] = [
+  ["city", "Abriram uma página de cidade"],
   ["home", "Abriram a página inicial"],
   ["globe", "Abriram o globo"],
   ["search", "Fizeram uma busca"],
