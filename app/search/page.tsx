@@ -1,8 +1,9 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
 import AuthModal from "@/components/AuthModal";
+import SafeGlobe from "@/components/SafeGlobe";
+import { track } from "@/lib/track";
 import Nav from "@/components/Nav";
 import Footer from "@/components/Footer";
 import PropertyCard from "@/components/PropertyCard";
@@ -12,12 +13,8 @@ import { CURRENCIES, PROPERTY_TYPES } from "@/lib/property-constants";
 import { useT, type Key } from "@/lib/i18n";
 import type { PropertyWithAgency, PublicUser } from "@/components/types";
 
-const GlobeView = dynamic(() => import("@/components/GlobeView"), {
-  ssr: false,
-  loading: () => <div className="globe-wrap globe-loading">🌍…</div>,
-});
-
-const EXAMPLES: Key[] = ["ex1", "ex2", "ex3", "ex4"];
+// The place is sent in English so the example works in every language. All of them have listings.
+const EXAMPLES: [Key, string][] = [["ex1", "apartment Lisbon"], ["ex2", "Florianópolis, Brazil"], ["ex3", "apartment São Paulo"], ["ex4", "apartment Paris"]];
 
 export default function Home() {
   const acc = useAccount();
@@ -41,6 +38,10 @@ export default function Home() {
   const [placeInfo, setPlaceInfo] = useState<{ unknown: boolean; name: string | null }>({ unknown: false, name: null });
   const refreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [notice, setNotice] = useState("");
+  const [sample, setSample] = useState<PropertyWithAgency[]>([]);
+  const [wantsPro, setWantsPro] = useState(false);
+  const shown = searched ? results : sample;
+  const askAccount = () => { setOpen(null); setWantsPro(true); setAuthRole("investor"); acc.setShowAuth(true); };
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -53,6 +54,11 @@ export default function Home() {
       setNotice("Checkout cancelled. You can upgrade any time.");
     }
     if (checkout) window.history.replaceState({}, "", "/search");
+    track("globe");
+    fetch("/api/public-stats").then((r) => r.json()).then((d) => setSample(d.sample ?? [])).catch(() => {});
+    // Links and ads can open a place directly: /search?q=Lisbon
+    const q = params.get("q")?.trim().slice(0, 300);
+    if (q) { setQuery(q); runSearch(q, null); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -62,6 +68,7 @@ export default function Home() {
   async function runSearch(q: string, who: PublicUser | null = user, quiet: boolean | "retry" = false) {
     runSearchRef.current = (silent) => runSearch(q, who, silent);
     if (!quiet) {
+      track("search");
       setLoading(true);
       setSelected(null);
     }
@@ -132,7 +139,7 @@ export default function Home() {
 
       <main className="layout">
         <section className="globe-col">
-          <GlobeView listings={results} selected={selected} onSelect={(i) => { setSelected(i); setOpen(results[i]); }} />
+          <SafeGlobe listings={shown} selected={selected} onSelect={(i) => { setSelected(i); setOpen(shown[i]); }} />
         </section>
 
         <section className="panel">
@@ -175,8 +182,8 @@ export default function Home() {
 
           {!searched && !loading && (
             <div className="examples">
-              {EXAMPLES.map((ex) => (
-                <button key={ex} className="chip" onClick={() => { setQuery(t(ex)); runSearch(t(ex)); }}>{t(ex)}</button>
+              {EXAMPLES.map(([ex, place]) => (
+                <button key={ex} className="chip" onClick={() => { setQuery(place); runSearch(place); }}>{t(ex)}</button>
               ))}
             </div>
           )}
@@ -204,17 +211,6 @@ export default function Home() {
             </p>
           )}
 
-          {results.some((r) => r.contactsLocked) && !loading && (
-            <div className="notice">
-              <p>🔒 <b>{t("lockedTitle")}</b> {t("lockedText")}</p>
-              {user ? (
-                <button className="btn primary sm" onClick={acc.upgrade}>{t("goPro")}</button>
-              ) : (
-                <button className="btn primary sm" onClick={() => { setAuthRole("investor"); acc.setShowAuth(true); }}>{t("createToPro")}</button>
-              )}
-            </div>
-          )}
-
           {collecting && !loading && (
             <p className="notice collecting">
               {t("collecting")}
@@ -227,6 +223,26 @@ export default function Home() {
               return <PropertyCard key={p.id} p={p} active={selected === i} onSelect={() => setSelected(i)} onOpen={() => setOpen(p)} />;
             })}
           </div>
+
+          {results.some((r) => r.contactsLocked) && !loading && (
+            <div className="notice">
+              <p>🔒 <b>{t("lockedTitle")}</b> {t("lockedText")}</p>
+              {user ? (
+                <button className="btn primary sm" onClick={acc.upgrade}>{t("goPro")}</button>
+              ) : (
+                <button className="btn primary sm" onClick={askAccount}>{t("createToPro")}</button>
+              )}
+            </div>
+          )}
+
+          {!searched && !loading && sample.length > 0 && (
+            <>
+              <h2 className="sub">{t("l_sampleTitle")}</h2>
+              <div className="grid">
+                {sample.map((p, i) => <PropertyCard key={p.id} p={p} active={selected === i} onSelect={() => setSelected(i)} onOpen={() => setOpen(p)} />)}
+              </div>
+            </>
+          )}
 
           {similar.length > 0 && (
             <>
@@ -276,15 +292,16 @@ export default function Home() {
 
       <Footer />
 
-      {open && <PropertyModal p={open} onClose={() => setOpen(null)} />}
+      {open && <PropertyModal p={open} onClose={() => setOpen(null)} onNeedAccount={askAccount} />}
       {acc.showAuth && (
         <AuthModal
           initialRole={authRole}
-          onClose={() => acc.setShowAuth(false)}
+          onClose={() => { acc.setShowAuth(false); setWantsPro(false); }}
           onDone={(u) => {
             acc.setUser(u);
             acc.setShowAuth(false);
             if (u.role === "agency") window.location.href = "/dashboard";
+            else if (wantsPro && u.plan !== "pro") acc.upgrade();
             else if (query.trim()) runSearch(query.trim(), u);
           }}
         />

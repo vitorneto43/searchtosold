@@ -68,6 +68,11 @@ export function isLikelyRental(p: Pick<Property, "title" | "price" | "currency">
   return RENTAL_WORDS.test(`${p.title} ${p.url ?? ""}`);
 }
 
+/** Pages that list many properties ("290 imóveis à venda: Lisboa"), read by the robot as if they were one. */
+export function isCatalog(p: Pick<Property, "title">): boolean {
+  return /^\s*\d[\d.,]*\s+(im[oó]ve(l|is)|apartamentos|casas|terrenos|coberturas|salas|lojas|propiedades|inmuebles|pisos|viviendas|properties|homes|houses|apartments|listings|results|biens|annonces|appartements|maisons|immobili|appartamenti|case|annunci|immobilien|wohnungen|h[aä]user)\b/i.test(p.title);
+}
+
 /** Takes out listings that turned out to be rentals (kept from before the robot learned to skip them). */
 export async function purgeRentals(): Promise<number> {
   const ids = await redis().zrange<string[]>(ALL, 0, 4999);
@@ -269,7 +274,7 @@ export async function searchListings(
   const all = await loadMany(ids);
 
   const passes = (p: Property) =>
-    !(p.url && isLikelyRental(p)) &&
+    !(p.url && (isLikelyRental(p) || isCatalog(p))) &&
     (!f.type || p.type === f.type) &&
     (!f.country || norm(p.country) === norm(f.country)) &&
     (!f.maxPriceUsd || usdPrice(p) <= f.maxPriceUsd) &&
@@ -280,17 +285,20 @@ export async function searchListings(
   if (f.place) {
     const pl = f.place;
     if (pl.unknown) return [];
+    // "Apartment Lisbon": apartments first, the rest of the city after them.
+    const wanted = norm(f.query).split(/[^a-z0-9]+/).map((t) => SYN[t] ?? t).find((t) => (PROPERTY_TYPES as readonly string[]).includes(t));
+    const typeFirst = (list: Property[]) => (wanted ? [...list.filter((p) => p.type === wanted), ...list.filter((p) => p.type !== wanted)] : list);
     const pool = all.filter(passes);
     const sameCountry = (p: Property) => !pl.country || norm(p.country) === norm(pl.country);
     if (pl.near && pl.city) {
       const near = pl.near;
       const d = (p: Property) => distanceKm(near, p);
       const byDist = pool.filter(sameCountry).sort((a, b) => d(a) - d(b));
-      const exactHere = byDist.filter((p) => d(p) <= 30 || norm(p.city) === norm(pl.city!));
+      const exactHere = typeFirst(byDist.filter((p) => d(p) <= 30 || norm(p.city) === norm(pl.city!)));
       const around = byDist.filter((p) => !exactHere.includes(p) && d(p) <= 80).slice(0, 12);
       return [...(await withAgencies(exactHere.slice(0, limit))), ...(await withAgencies(around)).map((p) => ({ ...p, similar: true }))];
     }
-    if (pl.country && !pl.city) return withAgencies(pool.filter(sameCountry).slice(0, limit));
+    if (pl.country && !pl.city) return withAgencies(typeFirst(pool.filter(sameCountry)).slice(0, limit));
     return [];
   }
 

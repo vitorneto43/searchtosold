@@ -1,15 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { formatPrice, photo } from "@/lib/property-constants";
 import { useT, type Key } from "@/lib/i18n";
+import { track } from "@/lib/track";
 import type { PropertyWithAgency } from "./types";
 import ContactBox from "./ContactBox";
 
-export default function PropertyModal({ p, onClose }: { p: PropertyWithAgency; onClose: () => void }) {
+export default function PropertyModal({ p, onClose, onNeedAccount }: { p: PropertyWithAgency; onClose: () => void; onNeedAccount?: () => void }) {
   const [i, setI] = useState(0);
   const { t } = useT();
+  useEffect(() => track("property"), []);
   const n = p.images.length;
   return (
     <div className="modal-bg" onClick={onClose}>
@@ -43,7 +45,7 @@ export default function PropertyModal({ p, onClose }: { p: PropertyWithAgency; o
           {p.area !== null && <span>📐 {p.area} m²</span>}
         </div>
         {p.description && <p className="desc">{p.description}</p>}
-        <ContactBox p={p} />
+        <ContactBox p={p} onNeedAccount={onNeedAccount} />
         <div className="agency-box">
           <div>
             <span className="muted small">{p.url ? t("foundOn") : t("listedBy")}</span>

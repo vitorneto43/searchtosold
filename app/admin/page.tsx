@@ -6,6 +6,7 @@ import Nav from "@/components/Nav";
 import { useAccount } from "@/components/useAccount";
 import type { Source } from "@/lib/sources";
 import type { UserStats } from "@/lib/users";
+import type { FunnelDay, Step } from "@/lib/funnel";
 
 export default function Admin() {
   const acc = useAccount();
@@ -191,7 +192,7 @@ function SupportInbox() {
 
 /** Quantas contas existem, quem volta ao site e a receita estimada do Pro. */
 function UserStatsPanel() {
-  const [d, setD] = useState<{ stats: UserStats; proPriceCents: number } | null>(null);
+  const [d, setD] = useState<{ stats: UserStats; proPriceCents: number; funnel?: FunnelDay[] } | null>(null);
   const [err, setErr] = useState("");
   useEffect(() => {
     fetch("/api/admin/stats", { cache: "no-store" })
@@ -218,6 +219,7 @@ function UserStatsPanel() {
         Novas contas: <b>{s.signupsToday}</b> hoje · <b>{s.signups7d}</b> em 7 dias · <b>{s.signups30d}</b> em 30 dias ·
         {" "}{s.agencies} imobiliárias e {s.investors} investidores · {s.active30d} entraram em 30 dias
       </p>
+      {d.funnel && <FunnelTable days={d.funnel} />}
       <div style={{ display: "flex", alignItems: "flex-end", gap: 2, height: 60, marginTop: 8 }} title="Cadastros por dia (30 dias)">
         {s.byDay.map((x) => (
           <div key={x.day} title={`${x.day}: ${x.count}`} style={{ flex: 1, background: "var(--accent, #4f7cff)", opacity: x.count ? 1 : 0.15, height: `${Math.max(4, (x.count / max) * 100)}%`, borderRadius: 2 }} />
@@ -225,5 +227,37 @@ function UserStatsPanel() {
       </div>
       <p className="muted small">Cadastros por dia nos últimos 30 dias. &quot;Entraram&quot; só conta a partir de hoje ({s.neverSeen} contas ainda não voltaram desde então).</p>
     </section>
+  );
+}
+
+const STEP_NAMES: [Step, string][] = [
+  ["home", "Abriram a página inicial"],
+  ["globe", "Abriram o globo"],
+  ["search", "Fizeram uma busca"],
+  ["property", "Abriram um imóvel"],
+  ["unlock", "Tocaram em liberar contato"],
+  ["signup_open", "Abriram o cadastro"],
+  ["signup_done", "Criaram a conta"],
+];
+
+/** Onde os visitantes desistem: do anúncio até a conta. */
+function FunnelTable({ days }: { days: FunnelDay[] }) {
+  const sum = (s: Step, n: number) => days.slice(0, n).reduce((a, d) => a + d[s], 0);
+  return (
+    <div style={{ margin: "14px 0" }}>
+      <h3>🚦 Do anúncio até a conta</h3>
+      <table className="small" style={{ width: "100%", borderCollapse: "collapse" }}>
+        <thead><tr><th align="left">Etapa</th><th align="right">Hoje</th><th align="right">7 dias</th><th align="right">14 dias</th></tr></thead>
+        <tbody>
+          {STEP_NAMES.map(([s, name]) => (
+            <tr key={s} style={{ borderTop: "1px solid var(--stroke)" }}>
+              <td style={{ padding: "6px 0" }}>{name}</td>
+              {[1, 7, 14].map((n) => <td key={n} align="right">{sum(s, n)}</td>)}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="muted small">Conta uma vez por visita, sem cookies e sem identificar ninguém. O dia vira às 21h de Recife.</p>
+    </div>
   );
 }

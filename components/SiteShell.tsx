@@ -12,11 +12,14 @@ export default function SiteShell({
   authRole = "investor",
   showAuth,
   setShowAuth,
+  goPro = false,
 }: {
   children: (user: PublicUser | null) => React.ReactNode;
   authRole?: "investor" | "agency";
   showAuth?: boolean;
   setShowAuth?: (v: boolean) => void;
+  /** The visitor asked for a seller's contact: open the payment page right after the account is created. */
+  goPro?: boolean;
 }) {
   const acc = useAccount();
   const open = showAuth ?? acc.showAuth;
@@ -33,6 +36,7 @@ export default function SiteShell({
           onDone={(u) => {
             acc.setUser(u);
             setOpen(false);
+            if (goPro && u.role !== "agency" && u.plan !== "pro") { acc.upgrade(); return; }
             window.location.href = u.role === "agency" ? "/dashboard" : "/search";
           }}
         />

@@ -3,9 +3,11 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import PropertyCard from "@/components/PropertyCard";
+import PropertyModal from "@/components/PropertyModal";
 import SiteShell from "@/components/SiteShell";
 import type { PropertyWithAgency } from "@/components/types";
 import { useT } from "@/lib/i18n";
+import { track } from "@/lib/track";
 
 interface Stats {
   properties: number;
@@ -20,14 +22,17 @@ const PRO_SEARCHES = 1000;
 export default function Home() {
   const { t, lang } = useT();
   const [s, setS] = useState<Stats | null>(null);
+  const [open, setOpen] = useState<PropertyWithAgency | null>(null);
+  const [auth, setAuth] = useState(false);
+  const [wantsPro, setWantsPro] = useState(false);
   useEffect(() => {
+    track("home");
     fetch("/api/public-stats").then((r) => r.json()).then(setS).catch(() => {});
   }, []);
   const n = (x?: number) => (x ? x.toLocaleString(lang) : "…");
-  const goSearch = () => (window.location.href = "/search");
 
   return (
-    <SiteShell>
+    <SiteShell showAuth={auth} setShowAuth={(v) => { setAuth(v); if (!v) setWantsPro(false); }} goPro={wantsPro}>
       {() => (
         <main className="landing">
           <section className="l-hero">
@@ -35,7 +40,7 @@ export default function Home() {
             <h1>
               {t("l_h1a")} <span className="grad">{t("l_h1b")}</span>
             </h1>
-            <p className="l-sub">{t("l_sub", { p: n(s?.properties) })}</p>
+            <p className="l-sub">{t("l_sub", { p: n(s?.properties), c: n(s?.countries) })}</p>
             <div className="l-ctas">
               <Link className="btn primary big" href="/search">{t("l_cta")}</Link>
               <Link className="btn big" href="/agencies">🏢 {t("l_ctaAgency")}</Link>
@@ -43,22 +48,22 @@ export default function Home() {
             <p className="muted small">🎁 {t("l_free3")}</p>
           </section>
 
+          {!!s?.sample?.length && (
+            <section className="l-block">
+              <h2>{t("l_sampleTitle")}</h2>
+              <p className="muted">{t("l_sampleNote")}</p>
+              <div className="l-sample">
+                {s.sample.map((p) => <PropertyCard key={p.id} p={p} onOpen={() => setOpen(p)} showAgency={false} />)}
+              </div>
+            </section>
+          )}
+
           <section className="stats l-stats">
             <div><b>{n(s?.properties)}</b><span>{t("l_statProps")}</span></div>
             <div><b>{n(s?.agencies)}</b><span>{t("l_statAgencies")}</span></div>
             <div><b>{n(s?.countries)}</b><span>{t("l_statCountries")}</span></div>
             <div><b>🤖 +</b><span>{t("l_statDaily")}</span></div>
           </section>
-
-          {!!s?.sample?.length && (
-            <section className="l-block">
-              <h2>{t("l_sampleTitle")}</h2>
-              <p className="muted">{t("l_sampleNote")}</p>
-              <div className="l-sample">
-                {s.sample.map((p) => <PropertyCard key={p.id} p={p} onOpen={goSearch} showAgency={false} />)}
-              </div>
-            </section>
-          )}
 
           <section className="l-block how">
             <h2>{t("howTitle")}</h2>
@@ -116,6 +121,7 @@ export default function Home() {
             <h2>{t("l_finalTitle")}</h2>
             <Link className="btn primary big" href="/search">{t("l_finalBtn")}</Link>
           </section>
+          {open && <PropertyModal p={open} onClose={() => setOpen(null)} onNeedAccount={() => { setOpen(null); setWantsPro(true); setAuth(true); }} />}
         </main>
       )}
     </SiteShell>

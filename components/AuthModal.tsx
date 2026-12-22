@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { PublicUser } from "./types";
 import { useT } from "@/lib/i18n";
+import { track } from "@/lib/track";
 
 export default function AuthModal({
   onClose,
@@ -14,6 +15,7 @@ export default function AuthModal({
   initialRole?: "investor" | "agency";
 }) {
   const { t } = useT();
+  useEffect(() => track("signup_open"), []);
   const [mode, setMode] = useState<"signup" | "login">("signup");
   const [role, setRole] = useState<"investor" | "agency">(initialRole);
   const [f, setF] = useState({ name: "", email: "", password: "", agencyName: "", agencyCity: "", agencyCountry: "", agencyWebsite: "", agencyPhone: "" });
@@ -34,6 +36,7 @@ export default function AuthModal({
       });
       const data = await res.json().catch(() => ({ error: `The server had a problem (error ${res.status}). Please try again in a moment.` }));
       if (!res.ok) throw new Error(data.error ?? t("somethingWrong"));
+      if (mode === "signup") track("signup_done");
       onDone(data.user);
     } catch (err) {
       setError(err instanceof Error ? err.message : t("somethingWrong"));
@@ -64,7 +67,7 @@ export default function AuthModal({
               ? t("investorNote")
               : t("agencyNote")}
         </p>
-        {mode === "signup" && <input placeholder={t("yourName")} value={f.name} onChange={set("name")} autoComplete="name" />}
+        {mode === "signup" && role === "agency" && <input placeholder={t("yourName")} value={f.name} onChange={set("name")} autoComplete="name" />}
         {mode === "signup" && role === "agency" && (
           <>
             <input placeholder={t("agencyName")} required value={f.agencyName} onChange={set("agencyName")} />

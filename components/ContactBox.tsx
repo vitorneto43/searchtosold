@@ -3,11 +3,12 @@
 import { useState } from "react";
 import { dialCode, whatsappDigits } from "@/lib/contacts";
 import { useT } from "@/lib/i18n";
+import { track } from "@/lib/track";
 import type { PropertyWithAgency } from "./types";
 
 /** How the investor reaches whoever is selling: WhatsApp, phone, e-mail and the original listing. */
-export default function ContactBox({ p }: { p: PropertyWithAgency }) {
-  return p.contactsLocked ? <LockedContact /> : <OpenContact p={p} />;
+export default function ContactBox({ p, onNeedAccount }: { p: PropertyWithAgency; onNeedAccount?: () => void }) {
+  return p.contactsLocked ? <LockedContact onNeedAccount={onNeedAccount} /> : <OpenContact p={p} />;
 }
 
 function OpenContact({ p }: { p: PropertyWithAgency }) {
@@ -51,16 +52,18 @@ function OpenContact({ p }: { p: PropertyWithAgency }) {
 }
 
 /** Visitors and free accounts: the seller's details are for Pro members. */
-function LockedContact() {
+function LockedContact({ onNeedAccount }: { onNeedAccount?: () => void }) {
   const { t } = useT();
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
   async function unlock() {
     setBusy(true);
+    track("unlock");
     const res = await fetch("/api/checkout", { method: "POST" });
     const data = await res.json().catch(() => ({}));
     setBusy(false);
     if (data.url) window.location.href = data.url;
+    else if (res.status === 401 && onNeedAccount) onNeedAccount();
     else setMsg(res.status === 401 ? t("needAccount") : data.error ?? t("payError"));
   }
   return (
