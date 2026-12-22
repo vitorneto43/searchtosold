@@ -21,6 +21,9 @@ function ipOf(req: Request): string {
   return (req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || req.headers.get("x-real-ip") || "unknown";
 }
 
+/** A scrambled code of the connection (the IP itself is not stored). */
+export const networkCode = (req: Request) => createHash("sha256").update(ipOf(req)).digest("hex").slice(0, 24);
+
 export type GuestReservation =
   | { ok: true; left: number; refund: () => Promise<void> }
   | { ok: false };
@@ -29,7 +32,7 @@ export type GuestReservation =
 export async function reserveGuestSearch(req: Request, id: string): Promise<GuestReservation> {
   const r = redis();
   const key = `guest:${id}`;
-  const ipKey = `guestip:${createHash("sha256").update(ipOf(req)).digest("hex").slice(0, 24)}:${new Date().toISOString().slice(0, 10)}`;
+  const ipKey = `guestip:${networkCode(req)}:${new Date().toISOString().slice(0, 10)}`;
   const used = await r.incr(key);
   if (used === 1) await r.expire(key, 60 * 60 * 24 * 365);
   if (used > GUEST_SEARCHES) {

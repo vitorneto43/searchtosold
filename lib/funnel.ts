@@ -1,7 +1,7 @@
 import { redis } from "./redis";
 
 /** Steps from the ad to the account. Only totals per day are kept: nothing about who the visitor is. */
-export const STEPS = ["home", "globe", "search", "property", "unlock", "signup_open", "signup_done"] as const;
+export const STEPS = ["home", "globe", "search", "property", "unlock", "signup_open", "signup_done", "contact"] as const;
 export type Step = (typeof STEPS)[number];
 export type FunnelDay = { day: string } & Record<Step, number>;
 

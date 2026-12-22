@@ -238,6 +238,7 @@ const STEP_NAMES: [Step, string][] = [
   ["unlock", "Tocaram em liberar contato"],
   ["signup_open", "Abriram o cadastro"],
   ["signup_done", "Criaram a conta"],
+  ["contact", "Viram o contato grátis"],
 ];
 
 /** Onde os visitantes desistem: do anúncio até a conta. */

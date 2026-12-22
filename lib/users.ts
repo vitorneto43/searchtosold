@@ -35,6 +35,10 @@ export interface User {
   termsAcceptedAt?: string;
   termsVersion?: string;
   lastSeenAt?: string;
+  /** When the e-mail was confirmed with the code. */
+  emailVerifiedAt?: string;
+  /** The property whose contact this free account opened. */
+  freeContact?: string;
 }
 
 export interface PublicUser {
@@ -47,6 +51,7 @@ export interface PublicUser {
   freeSearchesLeft: number;
   proSearchesLeftThisMonth: number | null;
   admin: boolean;
+  freeContactLeft: boolean;
 }
 
 /** Admins are the e-mails in ADMIN_EMAILS (comma separated). */
@@ -82,6 +87,8 @@ function fromHash(h: Record<string, unknown> | null): User | null {
     termsAcceptedAt: h.termsAcceptedAt ? String(h.termsAcceptedAt) : undefined,
     termsVersion: h.termsVersion ? String(h.termsVersion) : undefined,
     lastSeenAt: h.lastSeenAt ? String(h.lastSeenAt) : undefined,
+    emailVerifiedAt: h.emailVerifiedAt ? String(h.emailVerifiedAt) : undefined,
+    freeContact: h.freeContact ? String(h.freeContact) : undefined,
   };
 }
 
@@ -148,6 +155,7 @@ export async function toPublic(user: User): Promise<PublicUser> {
     freeSearchesLeft: Math.max(0, FREE_SEARCHES - user.searchesUsed),
     proSearchesLeftThisMonth: user.plan === "pro" ? Math.max(0, PRO_MONTHLY_SEARCHES - usedThisMonth) : null,
     admin: isAdminEmail(user.email),
+    freeContactLeft: user.role !== "agency" && user.plan !== "pro" && !user.freeContact,
   };
 }
 

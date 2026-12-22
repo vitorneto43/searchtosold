@@ -5,10 +5,19 @@ import { useEffect, useState } from "react";
 import { formatPrice, photo } from "@/lib/property-constants";
 import { useT, type Key } from "@/lib/i18n";
 import { track } from "@/lib/track";
-import type { PropertyWithAgency } from "./types";
+import type { PropertyWithAgency, PublicUser } from "./types";
 import ContactBox from "./ContactBox";
 
-export default function PropertyModal({ p, onClose, onNeedAccount }: { p: PropertyWithAgency; onClose: () => void; onNeedAccount?: () => void }) {
+export default function PropertyModal({ p: given, user, onClose, onNeedAccount, autoUnlock, onUnlocked }: {
+  p: PropertyWithAgency;
+  user: PublicUser | null;
+  onClose: () => void;
+  onNeedAccount?: () => void;
+  autoUnlock?: boolean;
+  onUnlocked?: () => void;
+}) {
+  const [full, setFull] = useState<PropertyWithAgency | null>(null);
+  const p = full ?? given;
   const [i, setI] = useState(0);
   const { t } = useT();
   useEffect(() => track("property"), []);
@@ -45,7 +54,7 @@ export default function PropertyModal({ p, onClose, onNeedAccount }: { p: Proper
           {p.area !== null && <span>📐 {p.area} m²</span>}
         </div>
         {p.description && <p className="desc">{p.description}</p>}
-        <ContactBox p={p} onNeedAccount={onNeedAccount} />
+        <ContactBox p={p} user={user} autoUnlock={autoUnlock} onNeedAccount={onNeedAccount} onUnlocked={(x) => { setFull(x); onUnlocked?.(); }} />
         <div className="agency-box">
           <div>
             <span className="muted small">{p.url ? t("foundOn") : t("listedBy")}</span>

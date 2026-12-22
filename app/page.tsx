@@ -24,7 +24,8 @@ export default function Home() {
   const [s, setS] = useState<Stats | null>(null);
   const [open, setOpen] = useState<PropertyWithAgency | null>(null);
   const [auth, setAuth] = useState(false);
-  const [wantsPro, setWantsPro] = useState(false);
+  const [pending, setPending] = useState<PropertyWithAgency | null>(null);
+  const [auto, setAuto] = useState(false);
   useEffect(() => {
     track("home");
     fetch("/api/public-stats").then((r) => r.json()).then(setS).catch(() => {});
@@ -32,8 +33,13 @@ export default function Home() {
   const n = (x?: number) => (x ? x.toLocaleString(lang) : "…");
 
   return (
-    <SiteShell showAuth={auth} setShowAuth={(v) => { setAuth(v); if (!v) setWantsPro(false); }} goPro={wantsPro}>
-      {() => (
+    <SiteShell showAuth={auth} setShowAuth={(v) => { setAuth(v); if (!v) setPending(null); }} onSignedIn={(u) => {
+      if (!pending || u.role === "agency") return false;
+      setAuto(true);
+      setOpen(pending);
+      return true;
+    }}>
+      {(user, refresh) => (
         <main className="landing">
           <section className="l-hero">
             <p className="l-live"><span className="dot" />{t("l_live", { p: n(s?.properties), a: n(s?.agencies), c: n(s?.countries) })}</p>
@@ -53,7 +59,7 @@ export default function Home() {
               <h2>{t("l_sampleTitle")}</h2>
               <p className="muted">{t("l_sampleNote")}</p>
               <div className="l-sample">
-                {s.sample.map((p) => <PropertyCard key={p.id} p={p} onOpen={() => setOpen(p)} showAgency={false} />)}
+                {s.sample.map((p) => <PropertyCard key={p.id} p={p} onOpen={() => { setAuto(false); setOpen(p); }} showAgency={false} />)}
               </div>
             </section>
           )}
@@ -85,7 +91,7 @@ export default function Home() {
                   <li>✅ {t("l_f1")}</li>
                   <li>✅ {t("l_f2")}</li>
                   <li>✅ {t("l_f3")}</li>
-                  <li className="no">🔒 {t("l_f4")}</li>
+                  <li>🎁 {t("l_f4")}</li>
                 </ul>
                 <Link className="btn" href="/search">{t("l_cta")}</Link>
               </div>
@@ -121,7 +127,7 @@ export default function Home() {
             <h2>{t("l_finalTitle")}</h2>
             <Link className="btn primary big" href="/search">{t("l_finalBtn")}</Link>
           </section>
-          {open && <PropertyModal p={open} onClose={() => setOpen(null)} onNeedAccount={() => { setOpen(null); setWantsPro(true); setAuth(true); }} />}
+          {open && <PropertyModal key={open.id} p={open} user={user} autoUnlock={auto} onClose={() => setOpen(null)} onUnlocked={refresh} onNeedAccount={() => { setPending(open); setOpen(null); setAuth(true); }} />}
         </main>
       )}
     </SiteShell>

@@ -42,6 +42,7 @@ export default function Terms() {
       <h2>4. Free searches and the Pro plan</h2>
       <ul>
         <li>Investors get 3 free searches. Repeating the same search within 15 minutes is free.</li>
+        <li>Each free investor account can open the contact of 1 seller at no cost (one per person; we may ask you to confirm your e-mail).</li>
         <li>The Pro plan costs <strong>US$5 per month</strong>, charged by Stripe, and renews monthly until you cancel.</li>
         <li>You can cancel at any time in &quot;Manage plan&quot;. You keep Pro until the end of the period already paid; there is no fine.</li>
         <li>Under the Brazilian Consumer Code (art. 49), you may cancel within 7 days of your first payment for a full refund: just ask on the <Link href="/support">Support page</Link>.</li>

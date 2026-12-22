@@ -20,9 +20,13 @@ export function lockAgency(a: Agency): Agency {
   return { id: a.id, name: a.name, city: a.city, country: a.country, website: "" };
 }
 
+/** Is there any way to reach whoever is selling? */
+export const contactOf = (p: PropertyWithAgency): boolean =>
+  !!(p.contact?.phone || p.contact?.whatsapp || p.contact?.email || p.agency.phone || p.agency.whatsapp || p.agency.email || p.url);
+
 /** What a visitor or free account receives: no way to reach the seller, and the map point only roughly (about 1 km). */
 export function lockProperty<T extends PropertyWithAgency>(p: T): T & { contactsLocked: true } {
-  const hasContact = !!(p.contact?.phone || p.contact?.whatsapp || p.contact?.email || p.agency.phone || p.agency.whatsapp || p.agency.email || p.url);
+  const hasContact = contactOf(p);
   return {
     ...p,
     address: "",
@@ -39,5 +43,5 @@ export function lockProperty<T extends PropertyWithAgency>(p: T): T & { contacts
 }
 
 export function gate<T extends PropertyWithAgency>(user: User | null, list: T[]): T[] {
-  return canSeeContacts(user) ? list : list.map(lockProperty);
+  return canSeeContacts(user) ? list : list.map((p) => (user?.freeContact === p.id ? p : lockProperty(p)));
 }

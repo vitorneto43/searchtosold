@@ -5,6 +5,6 @@ const BOTS = /bot|crawl|spider|slurp|preview|headless|lighthouse|facebookexterna
 export async function POST(req: Request) {
   const { step } = await req.json().catch(() => ({ step: "" }));
   const ua = req.headers.get("user-agent") ?? "";
-  if (STEPS.includes(step as Step) && ua && !BOTS.test(ua)) await countStep(step as Step).catch(() => undefined);
+  if (step !== "contact" && STEPS.includes(step as Step) && ua && !BOTS.test(ua)) await countStep(step as Step).catch(() => undefined);
   return new Response(null, { status: 204 });
 }

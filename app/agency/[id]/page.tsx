@@ -1,18 +1,13 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import { useEffect, useState, use } from "react";
 import AuthModal from "@/components/AuthModal";
+import SafeGlobe from "@/components/SafeGlobe";
 import Nav from "@/components/Nav";
 import PropertyCard from "@/components/PropertyCard";
 import PropertyModal from "@/components/PropertyModal";
 import { useAccount } from "@/components/useAccount";
 import type { Agency, PropertyWithAgency } from "@/components/types";
-
-const GlobeView = dynamic(() => import("@/components/GlobeView"), {
-  ssr: false,
-  loading: () => <div className="globe-wrap globe-loading">Loading globe…</div>,
-});
 
 export default function AgencyPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -22,6 +17,8 @@ export default function AgencyPage({ params }: { params: Promise<{ id: string }>
   const [missing, setMissing] = useState(false);
   const [selected, setSelected] = useState<number | null>(null);
   const [open, setOpen] = useState<PropertyWithAgency | null>(null);
+  const [pending, setPending] = useState<PropertyWithAgency | null>(null);
+  const [auto, setAuto] = useState(false);
 
   useEffect(() => {
     fetch(`/api/agency/${id}`)
@@ -35,7 +32,7 @@ export default function AgencyPage({ params }: { params: Promise<{ id: string }>
       <Nav user={acc.user} checked={acc.checked} onLogin={() => acc.setShowAuth(true)} onLogout={acc.logout} onUpgrade={acc.upgrade} onManage={acc.manage} />
       <main className="layout">
         <section className="globe-col">
-          <GlobeView listings={props} selected={selected} onSelect={(i) => { setSelected(i); setOpen(props[i]); }} />
+          <SafeGlobe listings={props} selected={selected} onSelect={(i) => { setSelected(i); setOpen(props[i]); }} />
         </section>
         <section className="panel">
           {missing && <p className="muted">Agency not found.</p>}
@@ -59,9 +56,9 @@ export default function AgencyPage({ params }: { params: Promise<{ id: string }>
           )}
         </section>
       </main>
-      {open && <PropertyModal p={open} onClose={() => setOpen(null)} />}
+      {open && <PropertyModal key={open.id} p={open} user={acc.user} autoUnlock={auto} onClose={() => { setOpen(null); setAuto(false); }} onUnlocked={acc.refresh} onNeedAccount={() => { setPending(open); setOpen(null); acc.setShowAuth(true); }} />}
       {acc.showAuth && (
-        <AuthModal onClose={() => acc.setShowAuth(false)} onDone={(u) => { acc.setUser(u); acc.setShowAuth(false); }} />
+        <AuthModal onClose={() => { acc.setShowAuth(false); setPending(null); }} onDone={(u) => { acc.setUser(u); acc.setShowAuth(false); if (pending) { setAuto(true); setOpen(pending); setPending(null); } }} />
       )}
     </div>
   );

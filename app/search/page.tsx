@@ -39,9 +39,11 @@ export default function Home() {
   const refreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [notice, setNotice] = useState("");
   const [sample, setSample] = useState<PropertyWithAgency[]>([]);
-  const [wantsPro, setWantsPro] = useState(false);
+  const [pending, setPending] = useState<PropertyWithAgency | null>(null);
+  const [auto, setAuto] = useState(false);
+  const show = (p: PropertyWithAgency | null) => { setAuto(false); setOpen(p); };
   const shown = searched ? results : sample;
-  const askAccount = () => { setOpen(null); setWantsPro(true); setAuthRole("investor"); acc.setShowAuth(true); };
+  const askAccount = () => { setPending(open); setOpen(null); setAuthRole("investor"); acc.setShowAuth(true); };
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -139,7 +141,7 @@ export default function Home() {
 
       <main className="layout">
         <section className="globe-col">
-          <SafeGlobe listings={shown} selected={selected} onSelect={(i) => { setSelected(i); setOpen(shown[i]); }} />
+          <SafeGlobe listings={shown} selected={selected} onSelect={(i) => { setSelected(i); show(shown[i]); }} />
         </section>
 
         <section className="panel">
@@ -211,6 +213,17 @@ export default function Home() {
             </p>
           )}
 
+          {results.some((r) => r.contactsLocked) && !loading && (
+            <div className="notice">
+              <p>{!user || user.freeContactLeft ? "🎁" : "🔒"} <b>{t("lockedTitle")}</b> {!user || user.freeContactLeft ? t("freeBox") : t("lockedText")}</p>
+              {user?.freeContactLeft ? null : user ? (
+                <button className="btn primary sm" onClick={acc.upgrade}>{t("goPro")}</button>
+              ) : (
+                <button className="btn primary sm" onClick={askAccount}>{t("createToPro")}</button>
+              )}
+            </div>
+          )}
+
           {collecting && !loading && (
             <p className="notice collecting">
               {t("collecting")}
@@ -220,26 +233,15 @@ export default function Home() {
           <div className="grid">
             {exact.map((p) => {
               const i = results.indexOf(p);
-              return <PropertyCard key={p.id} p={p} active={selected === i} onSelect={() => setSelected(i)} onOpen={() => setOpen(p)} />;
+              return <PropertyCard key={p.id} p={p} active={selected === i} onSelect={() => setSelected(i)} onOpen={() => show(p)} />;
             })}
           </div>
-
-          {results.some((r) => r.contactsLocked) && !loading && (
-            <div className="notice">
-              <p>🔒 <b>{t("lockedTitle")}</b> {t("lockedText")}</p>
-              {user ? (
-                <button className="btn primary sm" onClick={acc.upgrade}>{t("goPro")}</button>
-              ) : (
-                <button className="btn primary sm" onClick={askAccount}>{t("createToPro")}</button>
-              )}
-            </div>
-          )}
 
           {!searched && !loading && sample.length > 0 && (
             <>
               <h2 className="sub">{t("l_sampleTitle")}</h2>
               <div className="grid">
-                {sample.map((p, i) => <PropertyCard key={p.id} p={p} active={selected === i} onSelect={() => setSelected(i)} onOpen={() => setOpen(p)} />)}
+                {sample.map((p, i) => <PropertyCard key={p.id} p={p} active={selected === i} onSelect={() => setSelected(i)} onOpen={() => show(p)} />)}
               </div>
             </>
           )}
@@ -250,7 +252,7 @@ export default function Home() {
               <div className="grid">
                 {similar.map((p) => {
                   const i = results.indexOf(p);
-                  return <PropertyCard key={p.id} p={p} active={selected === i} onSelect={() => setSelected(i)} onOpen={() => setOpen(p)} />;
+                  return <PropertyCard key={p.id} p={p} active={selected === i} onSelect={() => setSelected(i)} onOpen={() => show(p)} />;
                 })}
               </div>
             </>
@@ -292,16 +294,16 @@ export default function Home() {
 
       <Footer />
 
-      {open && <PropertyModal p={open} onClose={() => setOpen(null)} onNeedAccount={askAccount} />}
+      {open && <PropertyModal key={open.id} p={open} user={user} autoUnlock={auto} onClose={() => setOpen(null)} onUnlocked={acc.refresh} onNeedAccount={askAccount} />}
       {acc.showAuth && (
         <AuthModal
           initialRole={authRole}
-          onClose={() => { acc.setShowAuth(false); setWantsPro(false); }}
+          onClose={() => { acc.setShowAuth(false); setPending(null); }}
           onDone={(u) => {
             acc.setUser(u);
             acc.setShowAuth(false);
             if (u.role === "agency") window.location.href = "/dashboard";
-            else if (wantsPro && u.plan !== "pro") acc.upgrade();
+            else if (pending) { setAuto(true); setOpen(pending); setPending(null); }
             else if (query.trim()) runSearch(query.trim(), u);
           }}
         />

@@ -45,6 +45,11 @@ export default function Privacy() {
             <td>Performance of a contract</td>
           </tr>
           <tr>
+            <td>Free contact: which property you opened, whether your e-mail was confirmed, a scrambled code of your e-mail (kept up to 12 months) and of your connection (kept about 1 day)</td>
+            <td>To give one free seller&apos;s contact per person and prevent abuse</td>
+            <td>Performance of a contract; legitimate interest (fraud prevention)</td>
+          </tr>
+          <tr>
             <td>Payment status and Stripe customer ID</td>
             <td>To manage your Pro subscription. <strong>We never see or store your card number</strong>: payments are processed by Stripe.</td>
             <td>Performance of a contract; legal obligation (tax records)</td>
