@@ -69,6 +69,14 @@ async function load(): Promise<City[]> {
       });
     }
   }
+  // Typing errors in the source ads (a flat for R$ 369 million, or with 9,267 m²) would spoil the numbers of the page
+  for (const c of map.values()) {
+    const byType = new Map<string, number[]>();
+    for (const i of c.items) byType.set(i.type, [...(byType.get(i.type) ?? []), i.usd]);
+    const mid = new Map([...byType].map(([t, v]) => [t, v.length >= 5 ? median(v) : 0]));
+    c.items = c.items.filter((i) => { const m = mid.get(i.type)!; return !m || (i.usd < m * 25 && i.usd > m / 25); });
+    for (const i of c.items) if (i.type === "apartment" && i.area && i.area > 1200) i.area = null;
+  }
   return [...map.values()]
     .filter((c) => c.items.length >= MIN_CITY)
     .map(({ names, ...c }) => ({ ...c, name: [...names].sort((a, b) => b[1] - a[1])[0][0] }))
