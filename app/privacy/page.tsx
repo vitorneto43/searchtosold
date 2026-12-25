@@ -69,7 +69,9 @@ export default function Privacy() {
 
       <h2>3. Your searches stay private</h2>
       <ul>
-        <li>We do <strong>not</strong> keep a history of what you search.</li>
+        <li>We do <strong>not</strong> keep a history of what you search, unless you ask us to.</li>
+        <li>In &quot;Your data&quot; you can turn on <strong>Keep my searches</strong>, to compare properties and create reports. It is off by default. When it is on, we keep your last 20 searches (what you typed, the place and the properties found) for up to 180 days after your last search. Turning it off erases them at once.</li>
+        <li>If you connect your account to <strong>ANT</strong>, the assistant by Veiga Softwares, it reads those searches to create the report you ask for.</li>
         <li>To make repeating the same search free for 15 minutes, we keep a scrambled code (hash) of the search for 15 minutes, then it is deleted automatically.</li>
         <li>To find the place you typed on the map, only the place name (for example &quot;Lisbon, Portugal&quot;) is sent to OpenStreetMap Nominatim, never your name or e-mail.</li>
         <li>We do not sell your data and we do not show you third-party advertising.</li>
@@ -102,6 +104,7 @@ export default function Privacy() {
         <li>Payment records: kept by Stripe for as long as tax law requires.</li>
         <li>Support messages: up to 12 months.</li>
         <li>Search codes for free repeats: 15 minutes.</li>
+        <li>Searches you chose to keep: up to 180 days after your last search, or until you turn it off.</li>
       </ul>
 
       <h2>7. Your rights</h2>

@@ -190,7 +190,7 @@ export async function deleteAllOf(agencyId: string): Promise<void> {
   await redis().del(byAgency(agencyId));
 }
 
-async function loadMany(ids: string[]): Promise<Property[]> {
+export async function loadMany(ids: string[]): Promise<Property[]> {
   if (!ids.length) return [];
   const rows = await redis().mget<(Property | null)[]>(...ids.map(propKey));
   return rows.filter((p): p is Property => !!p);

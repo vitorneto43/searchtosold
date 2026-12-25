@@ -2,7 +2,7 @@
 export const COMPANY = "Veiga Softwares";
 export const COUNTRY = "Brazil";
 export const SITE = "searchtosold.net";
-export const LEGAL_UPDATED = "December 20, 2026";
+export const LEGAL_UPDATED = "December 24, 2026";
 /** Public support contacts (can be changed with SUPPORT_EMAIL / SUPPORT_WHATSAPP). */
 export const supportEmail = () => process.env.SUPPORT_EMAIL || "veiganeto46@gmail.com";
 export const supportWhatsapp = () => process.env.SUPPORT_WHATSAPP || "+5581920013218";

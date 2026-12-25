@@ -1,5 +1,6 @@
 import { currentUser } from "@/lib/session";
 import { agencyProperties } from "@/lib/properties";
+import { listSaved } from "@/lib/saved";
 
 export const dynamic = "force-dynamic";
 
@@ -12,8 +13,9 @@ export async function GET() {
   const data = {
     exportedAt: new Date().toISOString(),
     service: "Search to Sold (searchtosold.net)",
-    note: "Your password is stored only as a secure hash and is not included. We keep no history of your searches.",
+    note: "Your password is stored only as a secure hash and is not included. Your searches are kept only if you turned that on.",
     account,
+    savedSearches: user.keepSearches ? (await listSaved(user.id)).map((s) => ({ at: s.at, query: s.query, place: s.place, properties: s.items.map((p) => p.id) })) : [],
     properties: user.role === "agency" ? await agencyProperties(user.id) : [],
   };
   return new Response(JSON.stringify(data, null, 2), {

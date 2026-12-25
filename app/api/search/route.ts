@@ -11,6 +11,7 @@ import { crawlDue } from "@/lib/crawler";
 import { reserveGuestSearch, guestId } from "@/lib/guest";
 import { GUEST_SEARCHES } from "@/lib/config";
 import { gate } from "@/lib/contact-gate";
+import { saveSearch } from "@/lib/saved";
 
 // The search answers right away; collecting more listings around the place continues for up to a minute after.
 export const maxDuration = 60;
@@ -101,6 +102,7 @@ export async function POST(req: Request) {
     }
     try {
       const results = await searchListings(filters);
+      await saveSearch(user, { query, place: placeName, near: filters.near, results });
       const fresh = await getUser(user.id);
       const collecting = collectAround(filters.near, results.filter((r) => !r.similar).length);
       await redis().set(repeatKey, 1, { ex: 900 });
@@ -112,6 +114,10 @@ export async function POST(req: Request) {
     }
   }
   const results = await searchListings(filters);
+  if (!repeat) {
+    await saveSearch(user, { query, place: placeName, near: filters.near, results });
+    await redis().set(repeatKey, 1, { ex: 900 });
+  }
   const collecting = collectAround(filters.near, results.filter((r) => !r.similar).length);
   return Response.json({ results: gate(user, results), collecting, unknownPlace: !!place?.unknown, place: place?.near ? [place.city, place.country].filter(Boolean).join(", ") : null, user: await toPublic(user) });
 }

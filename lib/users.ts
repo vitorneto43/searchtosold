@@ -39,6 +39,8 @@ export interface User {
   emailVerifiedAt?: string;
   /** The property whose contact this free account opened. */
   freeContact?: string;
+  /** The person chose to keep their searches (off by default). */
+  keepSearches?: boolean;
 }
 
 export interface PublicUser {
@@ -52,6 +54,7 @@ export interface PublicUser {
   proSearchesLeftThisMonth: number | null;
   admin: boolean;
   freeContactLeft: boolean;
+  keepSearches: boolean;
 }
 
 /** Admins are the e-mails in ADMIN_EMAILS (comma separated). */
@@ -89,6 +92,7 @@ function fromHash(h: Record<string, unknown> | null): User | null {
     lastSeenAt: h.lastSeenAt ? String(h.lastSeenAt) : undefined,
     emailVerifiedAt: h.emailVerifiedAt ? String(h.emailVerifiedAt) : undefined,
     freeContact: h.freeContact ? String(h.freeContact) : undefined,
+    keepSearches: h.keepSearches === true || h.keepSearches === "true",
   };
 }
 
@@ -155,6 +159,7 @@ export async function toPublic(user: User): Promise<PublicUser> {
     freeSearchesLeft: Math.max(0, FREE_SEARCHES - user.searchesUsed),
     proSearchesLeftThisMonth: user.plan === "pro" ? Math.max(0, PRO_MONTHLY_SEARCHES - usedThisMonth) : null,
     admin: isAdminEmail(user.email),
+    keepSearches: !!user.keepSearches,
     freeContactLeft: user.role !== "agency" && user.plan !== "pro" && !user.freeContact,
   };
 }
@@ -188,7 +193,7 @@ export async function reserveSearch(user: User): Promise<Reservation> {
 /** Erases an account and its keys (LGPD / GDPR right to deletion). Properties are removed by the caller. */
 export async function deleteUser(user: User): Promise<void> {
   const r = redis();
-  const keys = [userKey(user.id), emailKey(user.email), monthKey(user.id)];
+  const keys = [userKey(user.id), emailKey(user.email), monthKey(user.id), `saved:${user.id}`];
   if (user.stripeCustomerId) keys.push(customerKey(user.stripeCustomerId));
   await r.del(...keys);
 }
