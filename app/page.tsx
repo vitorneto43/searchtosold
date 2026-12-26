@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import HoursPad from "@/components/HoursPad";
 import PropertyCard from "@/components/PropertyCard";
 import PropertyModal from "@/components/PropertyModal";
 import SiteShell from "@/components/SiteShell";
@@ -42,11 +43,11 @@ export default function Home() {
       {(user, refresh) => (
         <main className="landing">
           <section className="l-hero">
-            <p className="l-live"><span className="dot" />{t("l_live", { p: n(s?.properties), a: n(s?.agencies), c: n(s?.countries) })}</p>
             <h1>
               {t("l_h1a")} <span className="grad">{t("l_h1b")}</span>
             </h1>
-            <p className="l-sub">{t("l_sub", { p: n(s?.properties), c: n(s?.countries) })}</p>
+            <p className="l-sub">{t("l_sub")}</p>
+            <HoursPad />
             <div className="l-ctas">
               <Link className="btn primary big" href="/search">{t("l_cta")}</Link>
               <Link className="btn big" href="/agencies">🏢 {t("l_ctaAgency")}</Link>
@@ -71,15 +72,15 @@ export default function Home() {
             <div><b>🤖 +</b><span>{t("l_statDaily")}</span></div>
           </section>
 
-          <section className="l-block how">
-            <h2>{t("howTitle")}</h2>
+          <details className="l-block how">
+            <summary>{t("howTitle")}</summary>
             <div className="how-grid">
               <div><span>🔎</span><b>{t("how1t")}</b><p className="muted small">{t("how1")}</p></div>
               <div><span>🔒</span><b>{t("how2t")}</b><p className="muted small">{t("how2")}</p></div>
               <div><span>🏢</span><b>{t("how3t")}</b><p className="muted small">{t("how3")}</p></div>
               <div><span>🌍</span><b>{t("how4t")}</b><p className="muted small">{t("how4")}</p></div>
             </div>
-          </section>
+          </details>
 
           <section className="l-block">
             <h2>{t("l_planTitle")}</h2>
