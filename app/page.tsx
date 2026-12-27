@@ -27,6 +27,12 @@ export default function Home() {
   const [auth, setAuth] = useState(false);
   const [pending, setPending] = useState<PropertyWithAgency | null>(null);
   const [auto, setAuto] = useState(false);
+  const [wantPro, setWantPro] = useState(false);
+  // The Pro button goes straight to the payment; the search page is the fallback, where the same button exists.
+  const buyPro = async () => {
+    const d = await fetch("/api/checkout", { method: "POST" }).then((r) => r.json()).catch(() => ({}));
+    window.location.href = d.url ?? "/search";
+  };
   useEffect(() => {
     track("home");
     fetch("/api/public-stats").then((r) => r.json()).then(setS).catch(() => {});
@@ -34,8 +40,10 @@ export default function Home() {
   const n = (x?: number) => (x ? x.toLocaleString(lang) : "…");
 
   return (
-    <SiteShell showAuth={auth} setShowAuth={(v) => { setAuth(v); if (!v) setPending(null); }} onSignedIn={(u) => {
-      if (!pending || u.role === "agency") return false;
+    <SiteShell showAuth={auth} setShowAuth={(v) => { setAuth(v); if (!v) { setPending(null); setWantPro(false); } }} onSignedIn={(u) => {
+      if (u.role === "agency") return false;
+      if (wantPro) { buyPro(); return true; }
+      if (!pending) return false;
       setAuto(true);
       setOpen(pending);
       return true;
@@ -105,7 +113,7 @@ export default function Home() {
                   <li>✅ {t("l_p3")}</li>
                   <li>✅ {t("l_p4")}</li>
                 </ul>
-                <Link className="btn primary" href="/search">{t("l_proBtn")}</Link>
+                <button className="btn primary" onClick={() => { if (user) buyPro(); else { setWantPro(true); setAuth(true); } }}>{t("l_proBtn")}</button>
               </div>
             </div>
           </section>
